@@ -5,52 +5,19 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  pages: write
+  id-token: write
 concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  import-media:
-    if: github.event.head_commit.message == 'Add workout notebook PWA and restore media'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      commit: ${{ steps.import.outputs.commit }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Import and verify CC0 videos
-        id: import
-        run: |
-          set -euo pipefail
-          import_dir="$(mktemp -d)"
-          curl --fail --silent --show-error --location --retry 3 \
-            https://codeload.github.com/namnq/workout-free-videos/tar.gz/0e1efb1e514794582ff3d55122826f0aacc2c1d7 \
-            --output "$import_dir/media.tar.gz"
-          tar -xzf "$import_dir/media.tar.gz" -C "$import_dir" --strip-components=1 --wildcards '*/media/video/*.mp4'
-          cp "$import_dir"/media/video/*.mp4 public/media/
-          (cd public && sha256sum --check --strict media/SHA256SUMS)
-          test "$(find public/media -name '*.mp4' -type f | wc -l)" -eq 57
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/media/*.mp4
-          git commit -m 'Add 57 verified CC0 exercise videos'
-          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   deploy:
-    needs: import-media
-    if: always() && (needs.import-media.result == 'success' || needs.import-media.result == 'skipped')
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.import-media.outputs.commit || github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
