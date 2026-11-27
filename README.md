@@ -34,6 +34,6 @@ npm run preview
 
 ## 上游和素材
 
-- [Workout.cool](https://github.com/Snouzy/workout-cool) 是本项目的功能参考。审查版本 `d52f9f62d2a5fcbb78d67a95dc8763f9a34dbf9e` 使用 Next.js 服务端、Prisma/PostgreSQL、认证和支付等依赖。本项目采用独立的 React、Vite 和 TypeScript 实现静态训练流程。
+- [Workout.cool](https://github.com/Snouzy/workout-cool) 提供训练向导、器械卡片和训练动作列表的 UI 与流程参考。当前版本移植了上游的正反面肌肉图和六张器械图，并按 MIT 许可保留版权与许可文本，见 `public/workout-cool/LICENSE.txt`。审查版本 `d52f9f62d2a5fcbb78d67a95dc8763f9a34dbf9e` 使用 Next.js 服务端、Prisma/PostgreSQL、认证和支付等依赖。本项目使用 React、Vite 和 IndexedDB 运行静态训练流程，继续使用本地动作数据及视频。
 - 57 个 MP4 和动作数据来自 [Workout Free Videos](https://github.com/namnq/workout-free-videos/tree/0e1efb1e514794582ff3d55122826f0aacc2c1d7)，该项目将视频、数据和代码按 CC0 1.0 公开。动作名称补充了中文，动作提示保留英文。视频字节与上游相同，授权和校验文件位于 `public/media/`。可在 `public` 目录执行 `sha256sum -c media/SHA256SUMS`。
 - AI 运行库来自 [WebLLM](https://github.com/mlc-ai/web-llm)，模型来自 [MLC 版 Qwen2.5](https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f32_1-MLC)。

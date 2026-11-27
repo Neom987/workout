@@ -16,7 +16,7 @@ export const levels: Record<string, string> = { beginner: '入门', intermediate
 export const mediaUrl = (slug: string) => new URL(`./media/${slug}.mp4`, document.baseURI).href;
 
 export function availableExercises(gear: string[], advanced: boolean) {
-  const available = new Set([...gear, 'bodyweight']);
+  const available = new Set(gear);
   return catalog.filter(item =>
     (advanced || item.level === 'beginner')
     && item.equipment.every(tool => available.has(tool)),
@@ -33,8 +33,5 @@ export function buildPlan(candidates: Exercise[], count: number, previous: strin
       selected.push(item);
     }
   }
-  return [...selected, ...ranked.filter(item => !selected.includes(item))].slice(0, count).map(item => ({
-    slug: item.slug, sets: item.region === 'mobility' ? 1 : 2,
-    reps: item.region === 'mobility' ? '按动作示范练习' : '8–12 次', completed: 0,
-  }));
+  return [...selected, ...ranked.filter(item => !selected.includes(item))].slice(0, count);
 }

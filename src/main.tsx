@@ -2,19 +2,19 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { availableExercises, buildPlan, catalog, equipment, exerciseBySlug, levels, mediaUrl, regions, type Exercise } from './catalog';
-import { finishPlan, history, plans, type Plan, type Session } from './database';
+import { favorites, finishPlan, history, plans, type Line, type Plan, type Session } from './database';
 import { MuscleMap, muscleNames, type Muscle } from './MuscleMap';
+import { EquipmentCards, muscleLabel, newLine, PlanEditor, StepperHeader } from './PlanEditor';
+import { setEntries, WorkoutSession } from './WorkoutSession';
 import './style.css';
 
 type Tab = '训练' | '动作库' | '教练' | '记录';
 const tabs: Tab[] = ['训练', '动作库', '教练', '记录'];
 const targets: Record<string, string> = { all: '混合训练', muscles: '目标肌群训练', ...regions };
-const driveGear = Object.entries(equipment).filter(([key]) => key !== 'bodyweight');
 const formatDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const videoSize = (catalog.reduce((total, item) => total + item.video.bytes, 0) / 1024 ** 2).toFixed(1);
 const viewQuestions = ['解释这份计划的安排', '总结这次训练进度'];
 const restLength = 60;
-const steps = ['器械', '肌肉', '训练'];
 const updateWorker = registerSW({
   onNeedRefresh() { window.dispatchEvent(new Event('app-update')); },
 });
@@ -29,13 +29,16 @@ function App() {
   const [step, setStep] = useState(0);
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const [mobility, setMobility] = useState(false);
-  const [gear, setGear] = useState<string[]>([]);
-  const [count, setCount] = useState(4);
+  const [gear, setGear] = useState<string[]>(['bodyweight']);
+  const [draft, setDraft] = useState<Line[]>([]);
+  const [draftKey, setDraftKey] = useState('');
   const [advanced, setAdvanced] = useState(false);
   const [pain, setPain] = useState(false);
   const [restEnds, setRestEnds] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [query, setQuery] = useState('');
+  const [favoriteSlugs, setFavoriteSlugs] = useState<string[]>([]);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [filterRegion, setFilterRegion] = useState('all');
   const [filterGear, setFilterGear] = useState('all');
   const [detail, setDetail] = useState<Exercise>();
@@ -49,6 +52,10 @@ function App() {
   const [aiQuestion, setAiQuestion] = useState(viewQuestions[0]);
   const dialog = useRef<HTMLDialogElement>(null);
   const rest = Math.max(0, Math.ceil((restEnds - now) / 1000));
+  const elapsed = Math.max(0, Math.floor((now - (plan?.startedAt ?? now)) / 1000));
+  const duration = [Math.floor(elapsed / 60), elapsed % 60].map(value => String(value).padStart(2, '0')).join(':');
+  const volume = plan?.lines.reduce((total, line) => total + setEntries(line)
+    .reduce((subtotal, entry) => subtotal + (entry.done ? (entry.reps ?? 0) * (entry.weight ?? 0) : 0), 0), 0) ?? 0;
   const totalSets = plan?.lines.reduce((sum, line) => sum + line.sets, 0) ?? 0;
   const doneSets = plan?.lines.reduce((sum, line) => sum + line.completed, 0) ?? 0;
   const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -57,22 +64,20 @@ function App() {
   const results = catalog.filter(item =>
     (filterRegion === 'all' || item.region === filterRegion)
     && (filterGear === 'all' || item.equipment.includes(filterGear))
+    && (!onlyFavorites || favoriteSlugs.includes(item.slug))
     && `${item.title} ${item.name}`.toLocaleLowerCase().includes(normalizedQuery),
   );
 
   const available = availableExercises(gear, advanced);
-  const target = mobility ? 'mobility' : muscles.length ? 'muscles' : 'all';
+  const target = mobility ? 'mobility' : 'muscles';
   const matches = available.filter(item => mobility ? item.region === 'mobility'
-    : muscles.length ? muscles.some(muscle => muscle === item.primaryMuscle) : item.region !== 'mobility');
-  const preview = !plan && step === 2
-    ? buildPlan(matches, count, sessions[0]?.lines.map(line => line.slug)) : [];
-  const unmatched = muscles.filter(muscle => !matches.some(item => item.primaryMuscle === muscle));
-  const unrepresented = muscles.filter(muscle => !unmatched.includes(muscle)
-    && !preview.some(line => exerciseBySlug.get(line.slug)?.primaryMuscle === muscle));
+    : muscles.some(muscle => muscleNames[muscle] === muscleLabel(item.primaryMuscle)) && item.region !== 'mobility');
+  const unmatched = muscles.filter(muscle => !matches.some(item => muscleNames[muscle] === muscleLabel(item.primaryMuscle)));
+  const selectionKey = JSON.stringify([[...gear].sort(), [...muscles].sort(), mobility, advanced]);
 
   useEffect(() => {
-    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray()])
-      .then(([saved, logged]) => { setPlan(saved[0]); setSessions(logged); })
+    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray(), favorites.toCollection().primaryKeys()])
+      .then(([saved, logged, starred]) => { setPlan(saved[0]); setSessions(logged); setFavoriteSlugs(starred); })
       .catch(() => setNotice('无法读取本机训练数据。请检查浏览器的存储权限。'))
       .finally(() => setReady(true));
     const syncConnection = () => setOnline(navigator.onLine);
@@ -88,14 +93,14 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!restEnds || restEnds <= Date.now()) return;
+    if (!plan?.startedAt && (!restEnds || restEnds <= Date.now())) return;
     const interval = window.setInterval(() => {
       const timestamp = Date.now();
       setNow(timestamp);
-      if (timestamp >= restEnds) window.clearInterval(interval);
+      if (!plan?.startedAt && timestamp >= restEnds) window.clearInterval(interval);
     }, 250);
     return () => window.clearInterval(interval);
-  }, [restEnds]);
+  }, [restEnds, plan?.startedAt]);
 
   useEffect(() => {
     if (detail && !dialog.current?.open) dialog.current?.showModal();
@@ -120,6 +125,18 @@ function App() {
   }
 
   function goToStep(next: number) {
+    if (next === 2 && draftKey !== selectionKey) {
+      const included = new Set<string>();
+      const recent = sessions[0]?.lines.map(line => line.slug);
+      const candidates = buildPlan(matches, matches.length, recent);
+      setDraft(candidates.filter(item => {
+        const group = muscleLabel(item.primaryMuscle);
+        if (included.has(group)) return false;
+        included.add(group);
+        return true;
+      }).map(newLine));
+      setDraftKey(selectionKey);
+    }
     setStep(next);
     setNotice('');
     window.scrollTo(0, 0);
@@ -131,21 +148,37 @@ function App() {
       ? current.filter(item => item !== muscle) : [...current, muscle]);
   }
 
-  async function generate() {
-    if (pain || busy || !preview.length) return;
-    const next = { id: crypto.randomUUID(), target, lines: preview };
+  async function generate(source?: Session) {
+    const lines = source ? source.lines.map(({ slug, reps, sets }) => ({ slug, reps, sets, completed: 0 })) : draft;
+    if (plan || pain || busy || !lines.length) return;
+    const next = { id: crypto.randomUUID(), target: source?.target ?? target, lines, startedAt: Date.now() };
     await write(async () => {
       await plans.put(next);
       setPlan(next);
+      setDraftKey('');
       goToStep(0);
+      navigate('训练');
+    });
+  }
+
+  async function toggleFavorite(slug: string) {
+    if (busy) return;
+    await write(async () => {
+      if (favoriteSlugs.includes(slug)) {
+        await favorites.delete(slug);
+        setFavoriteSlugs(current => current.filter(item => item !== slug));
+      } else {
+        await favorites.put({ slug });
+        setFavoriteSlugs(current => [...current, slug]);
+      }
     });
   }
 
   async function addExercise(item: Exercise) {
     if (pain || busy) return;
     if (plan?.lines.some(line => line.slug === item.slug)) return;
-    const line = { slug: item.slug, sets: item.region === 'mobility' ? 1 : 2, reps: item.region === 'mobility' ? '按动作示范练习' : '8–12 次', completed: 0 };
-    const next = plan ? { ...plan, lines: [...plan.lines, line] } : { id: crypto.randomUUID(), target: 'custom', lines: [line] };
+    const line = newLine(item);
+    const next = plan ? { ...plan, lines: [...plan.lines, line] } : { id: crypto.randomUUID(), target: 'custom', lines: [line], startedAt: Date.now() };
     await write(async () => {
       await plans.put(next);
       setPlan(next);
@@ -155,9 +188,9 @@ function App() {
     });
   }
 
-  async function markSet(slug: string, completed: number) {
+  async function updateLine(updated: Line) {
     if (!plan || pain || busy) return;
-    const next = { ...plan, lines: plan.lines.map(line => line.slug === slug ? { ...line, completed } : line) };
+    const next = { ...plan, lines: plan.lines.map(line => line.slug === updated.slug ? updated : line) };
     await write(async () => {
       await plans.put(next);
       setPlan(next);
@@ -254,115 +287,81 @@ function App() {
         {notice && <p className="notice" role="status">{notice}</p>}
         {tab === '训练' && (
           <>
-            {plan && <section className="spread">
-              <div className="intro">
-                <p className="date">{new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</p>
-                <h1>我的训练</h1>
-                <p>按组记录进度。</p>
+            {plan && <section className="session-dashboard">
+              <div className="session-dashboard-header">
+                <h1>训练进行中</h1>
+                <strong aria-label="训练计时">{duration}</strong>
+                <button className="secondary quit" onClick={() => void closePlan(false)} disabled={busy}>退出</button>
               </div>
-              <div className="index">
-                <span>本次完成</span>
-                <strong>{doneSets}<small> / {totalSets} 组</small></strong>
-                <progress aria-label="已完成组数" max={totalSets || 1} value={doneSets} />
+              <div className="session-metrics">
+                <div><span>完成组数</span><strong>{doneSets} <small>/ {totalSets}</small></strong>
+                  <progress aria-label="已完成组数" max={totalSets || 1} value={doneSets} /></div>
+                <div><span>训练总重量</span><strong>{volume.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} <small>kg</small></strong></div>
               </div>
             </section>}
             <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => { setPain(event.target.checked); setAiAnswer(undefined); }} />我现在有疼痛或不适</label>
             {pain && <p className="notice">已暂停训练建议和组数记录。如果腰痛伴随会阴麻木、大小便控制变化或双腿无力，请立即到急诊就医。<a href="https://www.nhs.uk/conditions/back-pain/">查看 NHS 腰痛指引</a></p>}
             {!ready ? <p>正在读取本机记录…</p> : plan ? (
-              <section className="sheet">
-                <div className="sheet-header"><div><h2>{targets[plan.target] ?? '自选训练'}</h2><p>{plan.lines.length} 个动作</p></div>
-                  <button className="secondary" onClick={() => navigate('动作库')} disabled={pain}>加动作</button>
+              <section className="session-workout">
+                <div className="session-toolbar">
+                  <h2>{targets[plan.target] ?? '自选训练'}</h2>
+                  <button className="secondary" onClick={() => navigate('动作库')} disabled={pain}>添加动作</button>
                 </div>
-                {plan.lines.map((line, index) => {
-                  const item = exerciseBySlug.get(line.slug);
-                  if (!item) return null;
-                  return <article className="training-row" key={line.slug}>
-                    <span className="number">{String(index + 1).padStart(2, '0')}</span>
-                    <div className="row-info"><button className="text-btn" onClick={() => setDetail(item)}>{item.title}</button><span>{line.reps}</span></div>
-                    <div className="set-buttons" aria-label={`${item.title}组数`}>
-                      {Array.from({ length: line.sets }, (_, i) => <button key={i} disabled={pain || busy} aria-pressed={line.completed > i}
-                        aria-label={`${item.title}第 ${i + 1} 组`} onClick={() => void markSet(line.slug, line.completed === i + 1 ? i : i + 1)}>{line.completed > i ? '✓' : i + 1}</button>)}
-                    </div>
-                  </article>;
-                })}
-                <div className="sheet-footer">
-                  <button className="secondary" onClick={() => void closePlan(false)} disabled={busy}>清空</button>
-                  <button className="secondary" onClick={() => { const stamp = Date.now(); setNow(stamp); setRestEnds(stamp + restLength * 1000); }}>{rest ? `休息 ${rest} 秒` : '休息计时 60 秒'}</button>
-                  <button className="primary" onClick={() => void closePlan(true)} disabled={!doneSets || busy}>保存训练</button>
+                <WorkoutSession key={plan.id} plan={plan} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
+                <div className="builder-actions">
+                  <button className="secondary" onClick={() => { const stamp = Date.now(); setNow(stamp); setRestEnds(stamp + restLength * 1000); }}>{rest ? `休息 ${rest} 秒` : '休息 60 秒'}</button>
+                  <button className="primary start-button" onClick={() => void closePlan(true)} disabled={!doneSets || busy}>完成训练</button>
                 </div>
               </section>
             ) : (
               <section className="builder">
-                <ol className="builder-steps" aria-label="安排训练的步骤">
-                  {steps.map((label, index) => (
-                    <li key={label} data-done={index < step}>
-                      <button type="button" aria-current={index === step ? 'step' : undefined}
-                        onClick={() => goToStep(index)} disabled={index >= step}>
-                        <span>{index < step ? '✓' : String(index + 1).padStart(2, '0')}</span>{label}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
+                <StepperHeader step={step} onStep={goToStep} />
                 {step === 0 && <div className="builder-body">
-                  <h1>选择器械</h1>
-                  <p className="builder-note">自重动作已包含。选出你手边有的器械。</p>
-                  <fieldset><legend>手边的器械</legend>
-                    <div className="gear-grid">
-                      {driveGear.map(([id, label]) => <label className="chip" key={id}>
-                        <input type="checkbox" checked={gear.includes(id)}
-                          onChange={event => setGear(event.target.checked ? [...gear, id] : gear.filter(entry => entry !== id))} />
-                        <span>{label}</span>
-                      </label>)}
-                    </div>
-                  </fieldset>
-                  <label className="check"><input type="checkbox" checked={advanced}
-                    onChange={event => setAdvanced(event.target.checked)} />包含进阶和高级动作</label>
-                </div>}
-                {step === 1 && <div className="builder-body">
-                  <h1>选择肌肉</h1>
-                  <p className="builder-note">点击肌肉图选择部位，可以多选。</p>
-                  <div className="muscle-layout">
-                    <MuscleMap selected={muscles} onToggle={toggleMuscle} />
-                    <div className="muscle-options">
-                      <h2>肌群 <span>{muscles.length ? `已选 ${muscles.length}` : '可多选'}</span></h2>
-                      <div className="muscle-chips" aria-label="肌群列表">
-                        {(Object.keys(muscleNames) as Muscle[]).map(muscle => (
-                          <button key={muscle} type="button" aria-pressed={muscles.includes(muscle)}
-                            onClick={() => toggleMuscle(muscle)}>{muscleNames[muscle]}</button>
-                        ))}
-                      </div>
-                      <div className="muscle-tools">
-                        <button type="button" className="secondary" aria-pressed={mobility}
-                          onClick={() => { setMuscles([]); setMobility(!mobility); }}>活动度训练</button>
-                        {(muscles.length > 0 || mobility) && <button type="button" className="secondary"
-                          onClick={() => { setMuscles([]); setMobility(false); }}>清除选择</button>}
-                      </div>
-                      <p className="match-summary" role="status">{matches.length} 个匹配动作{!muscles.length && !mobility ? ' · 混合训练' : ''}</p>
-                      {unmatched.length > 0 && <p className="match-summary">当前器械与难度下无匹配：{unmatched.map(muscle => muscleNames[muscle]).join('、')}</p>}
-                    </div>
+                  <h1 className="visually-hidden">选择器械</h1>
+                  <EquipmentCards gear={gear} onToggle={id => setGear(current => current.includes(id)
+                    ? current.filter(item => item !== id) : [...current, id])} />
+                  <div className="builder-options">
+                    <label className="check"><input type="checkbox" checked={advanced}
+                      onChange={event => setAdvanced(event.target.checked)} />包含进阶和高级动作</label>
+                    {gear.length > 0 && <button className="secondary" onClick={() => setGear([])}>清除选择</button>}
                   </div>
                 </div>}
+                {step === 1 && <div className="builder-body muscle-selection">
+                  <h1 className="visually-hidden">选择肌肉</h1>
+                  <p className="builder-note">点击选择您想训练的肌肉。</p>
+                  <MuscleMap selected={muscles} onToggle={toggleMuscle} />
+                  <div className="selected-muscles" role="status">{muscles.map(muscle => (
+                    <button key={muscle} onClick={() => toggleMuscle(muscle)} aria-label={`取消选择${muscleNames[muscle]}`}>{muscleNames[muscle]} <span aria-hidden="true">×</span></button>
+                  ))}</div>
+                  <details className="muscle-options">
+                    <summary>按名称选择肌群</summary>
+                    <div className="muscle-chips" aria-label="肌群列表">
+                      {(Object.keys(muscleNames) as Muscle[]).map(muscle => (
+                        <button key={muscle} type="button" aria-pressed={muscles.includes(muscle)}
+                          onClick={() => toggleMuscle(muscle)}>{muscleNames[muscle]}</button>
+                      ))}
+                    </div>
+                  </details>
+                  <div className="builder-options">
+                    <button type="button" className="secondary" aria-pressed={mobility}
+                      onClick={() => { setMuscles([]); setMobility(!mobility); }}>活动度训练</button>
+                    {(muscles.length > 0 || mobility) && <button type="button" className="secondary"
+                      onClick={() => { setMuscles([]); setMobility(false); }}>清除选择</button>}
+                  </div>
+                  {unmatched.length > 0 && <p className="match-summary" role="status">当前器械与难度下无匹配：{unmatched.map(muscle => muscleNames[muscle]).join('、')}</p>}
+                </div>}
                 {step === 2 && <div className="builder-body">
-                  <h1>预览训练</h1>
-                  <p className="builder-note">{mobility ? '活动度训练' : muscles.length ? muscles.map(muscle => muscleNames[muscle]).join('、') : '混合训练'}</p>
-                  <label className="count-control">动作数量
-                    <select value={count} onChange={event => setCount(Number(event.target.value))}>
-                      {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} 个</option>)}
-                    </select>
-                  </label>
-                  {preview.length ? <ul className="plan-preview">{preview.map(line => (
-                    <li key={line.slug}><strong>{exerciseBySlug.get(line.slug)?.title}</strong><span>{line.sets} 组 · {line.reps}</span></li>
-                  ))}</ul> : <p className="match-summary">没有符合条件的动作。返回调整器械或肌群。</p>}
-                  {preview.length > 0 && preview.length < count && <p className="match-summary">按当前条件，本次可安排 {preview.length} 个动作。</p>}
+                  <h1 className="visually-hidden">编辑训练动作</h1>
+                  <PlanEditor lines={draft} candidates={available} favorites={favoriteSlugs} onChange={setDraft} onDetail={setDetail} />
+                  {draft.length === 0 && <p className="match-summary">请选择可用动作，或返回调整器械和肌群。</p>}
                   {unmatched.length > 0 && <p className="match-summary">无匹配动作：{unmatched.map(muscle => muscleNames[muscle]).join('、')}</p>}
-                  {unrepresented.length > 0 && <p className="match-summary">本次预览未覆盖：{unrepresented.map(muscle => muscleNames[muscle]).join('、')}</p>}
                 </div>}
                 <div className="builder-actions">
                   {step ? <button className="secondary" onClick={() => goToStep(step - 1)}>上一步</button>
                     : <button className="secondary" onClick={() => navigate('动作库')}>自己选动作</button>}
-                  {step < 2 ? <button className="primary" onClick={() => goToStep(step + 1)}>
-                    {step === 0 ? '选择肌肉' : '预览训练'}</button>
-                    : <button className="primary" onClick={() => void generate()} disabled={pain || busy || !preview.length}>开始训练</button>}
+                  {step < 2 ? <button className="primary" onClick={() => goToStep(step + 1)}
+                    disabled={step === 0 ? !gear.length : !muscles.length && !mobility}>继续</button>
+                    : <button className="primary start-button" onClick={() => void generate()} disabled={pain || busy || !draft.length}>开始训练</button>}
                 </div>
               </section>
             )}
@@ -378,7 +377,8 @@ function App() {
               <select aria-label="筛选部位" value={filterRegion} onChange={event => setFilterRegion(event.target.value)}><option value="all">全部部位</option>{Object.entries(regions).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
               <select aria-label="筛选器械" value={filterGear} onChange={event => setFilterGear(event.target.value)}><option value="all">全部器械</option>{Object.entries(equipment).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
             </div>
-            <div className="catalog-bar"><span>{results.length} 个动作</span><button className="secondary" disabled={!online || downloading} onClick={() => void storeVideos()}>{downloading ? '正在保存…' : `下载离线视频 · ${videoSize} MB`}</button></div>
+            <div className="catalog-bar"><div><span>{results.length} 个动作</span>
+              <label className="check"><input type="checkbox" checked={onlyFavorites} onChange={event => setOnlyFavorites(event.target.checked)} />只看收藏</label></div><button className="secondary" disabled={!online || downloading} onClick={() => void storeVideos()}>{downloading ? '正在保存…' : `下载离线视频 · ${videoSize} MB`}</button></div>
             {offlineStatus && <p className="notice" role="status">{offlineStatus}</p>}
             {results.length ? <ul className="results">{results.map(item => <li key={item.slug}>
               <button onClick={() => setDetail(item)}>
@@ -425,7 +425,11 @@ function App() {
             </div>
             {sessions.length ? <div className="records">{sessions.map(session => <details key={session.id}>
               <summary><strong>{targets[session.target] ?? '自选训练'}</strong><time dateTime={new Date(session.finishedAt).toISOString()}>{formatDate.format(session.finishedAt)}</time></summary>
-              <ul>{session.lines.map(line => <li key={line.slug}>{exerciseBySlug.get(line.slug)?.title ?? line.slug}<span>{line.completed}/{line.sets} 组</span></li>)}</ul>
+              <ul>{session.lines.map(line => <li key={line.slug}><div>{exerciseBySlug.get(line.slug)?.title ?? line.slug}
+                {setEntries(line).filter(entry => entry.done && (entry.reps != null || entry.weight != null)).map((entry, index) => (
+                  <small key={index}>{[entry.reps != null ? `${entry.reps} 次` : '', entry.weight != null ? `${entry.weight} kg` : ''].filter(Boolean).join(' · ')}</small>
+                ))}</div><span>{line.completed}/{line.sets} 组</span></li>)}</ul>
+              <button className="secondary" disabled={Boolean(plan) || busy || pain} onClick={() => void generate(session)}>再练一次</button>
             </details>)}</div> : <p>保存第一次训练后，这里会显示完成情况。</p>}
           </>
         )}
@@ -437,12 +441,14 @@ function App() {
             <button className="secondary" aria-label="关闭动作详情" autoFocus onClick={() => dialog.current?.close()}>关闭</button></div>
           <video key={detail.slug} controls playsInline loop muted preload="metadata" src={mediaUrl(detail.slug)} onError={() => setNotice('视频暂时无法播放。离线前请先下载动作视频。')} />
           <div className="dialog-body">
-            <p>{detail.equipment.map(tool => equipment[tool] ?? tool).join('、')}</p>
+            <div className="detail-toolbar"><p>{detail.equipment.map(tool => equipment[tool] ?? tool).join('、')}</p>
+              <button className="secondary" aria-pressed={favoriteSlugs.includes(detail.slug)} disabled={!ready || busy}
+                onClick={() => void toggleFavorite(detail.slug)}>{favoriteSlugs.includes(detail.slug) ? '已收藏' : '收藏动作'}</button></div>
             <h3>动作要点（英文原版）</h3><ul>{detail.cues.map(cue => <li key={cue}>{cue}</li>)}</ul>
             {notice && <p role="status">{notice}</p>}
-            <button className="primary" disabled={!ready || busy || pain || plan?.lines.some(line => line.slug === detail.slug)} onClick={() => void addExercise(detail)}>
+            {(tab !== '训练' || plan) && <button className="primary" disabled={!ready || busy || pain || plan?.lines.some(line => line.slug === detail.slug)} onClick={() => void addExercise(detail)}>
               {plan?.lines.some(line => line.slug === detail.slug) ? '已在本次训练' : '加入本次训练'}
-            </button>
+            </button>}
           </div>
         </>}
       </dialog>

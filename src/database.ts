@@ -1,11 +1,15 @@
 import Dexie, { type Table } from 'dexie';
 
-export type Line = { slug: string; sets: number; reps: string; completed: number };
-export type Plan = { id: string; target: string; lines: Line[] };
+export type SetEntry = { reps?: number; weight?: number; done: boolean };
+export type Line = { slug: string; sets: number; reps: string; completed: number; entries?: SetEntry[] };
+export type Plan = { id: string; target: string; lines: Line[]; startedAt?: number };
 export type Session = Plan & { finishedAt: number };
 
 const db = new Dexie('training-notebook');
 db.version(1).stores({ plan: 'id', history: 'id, finishedAt' });
+db.version(2).stores({ favorites: 'slug' });
+
+export const favorites = db.table('favorites') as Table<{ slug: string }, string>;
 
 export const plans = db.table('plan') as Table<Plan, string>;
 export const history = db.table('history') as Table<Session, string>;
