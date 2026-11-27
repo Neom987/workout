@@ -1,18 +1,20 @@
-import { StrictMode, useEffect, useRef, useState, type FormEvent } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { buildPlan, catalog, equipment, exerciseBySlug, levels, mediaUrl, regions, type Exercise } from './catalog';
+import { availableExercises, buildPlan, catalog, equipment, exerciseBySlug, levels, mediaUrl, regions, type Exercise } from './catalog';
 import { finishPlan, history, plans, type Plan, type Session } from './database';
+import { MuscleMap, muscleNames, type Muscle } from './MuscleMap';
 import './style.css';
 
 type Tab = '训练' | '动作库' | '教练' | '记录';
 const tabs: Tab[] = ['训练', '动作库', '教练', '记录'];
-const targets: Record<string, string> = { all: '混合训练', ...regions };
+const targets: Record<string, string> = { all: '混合训练', muscles: '目标肌群训练', ...regions };
 const driveGear = Object.entries(equipment).filter(([key]) => key !== 'bodyweight');
 const formatDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const videoSize = (catalog.reduce((total, item) => total + item.video.bytes, 0) / 1024 ** 2).toFixed(1);
 const viewQuestions = ['解释这份计划的安排', '总结这次训练进度'];
 const restLength = 60;
+const steps = ['器械', '肌肉', '训练'];
 const updateWorker = registerSW({
   onNeedRefresh() { window.dispatchEvent(new Event('app-update')); },
 });
@@ -24,7 +26,9 @@ function App() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [target, setTarget] = useState('all');
+  const [step, setStep] = useState(0);
+  const [muscles, setMuscles] = useState<Muscle[]>([]);
+  const [mobility, setMobility] = useState(false);
   const [gear, setGear] = useState<string[]>([]);
   const [count, setCount] = useState(4);
   const [advanced, setAdvanced] = useState(false);
@@ -55,6 +59,16 @@ function App() {
     && (filterGear === 'all' || item.equipment.includes(filterGear))
     && `${item.title} ${item.name}`.toLocaleLowerCase().includes(normalizedQuery),
   );
+
+  const available = availableExercises(gear, advanced);
+  const target = mobility ? 'mobility' : muscles.length ? 'muscles' : 'all';
+  const matches = available.filter(item => mobility ? item.region === 'mobility'
+    : muscles.length ? muscles.some(muscle => muscle === item.primaryMuscle) : item.region !== 'mobility');
+  const preview = !plan && step === 2
+    ? buildPlan(matches, count, sessions[0]?.lines.map(line => line.slug)) : [];
+  const unmatched = muscles.filter(muscle => !matches.some(item => item.primaryMuscle === muscle));
+  const unrepresented = muscles.filter(muscle => !unmatched.includes(muscle)
+    && !preview.some(line => exerciseBySlug.get(line.slug)?.primaryMuscle === muscle));
 
   useEffect(() => {
     Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray()])
@@ -105,19 +119,25 @@ function App() {
     }
   }
 
-  async function generate(event: FormEvent) {
-    event.preventDefault();
-    if (pain || busy) return;
-    const lines = buildPlan(target, gear, count, advanced, sessions[0]?.lines.map(line => line.slug));
-    if (!lines.length) {
-      setNotice('当前部位和器械组合没有匹配动作。可以修改筛选条件或在动作库里自选。');
-      return;
-    }
-    const next = { id: crypto.randomUUID(), target, lines };
+  function goToStep(next: number) {
+    setStep(next);
+    setNotice('');
+    window.scrollTo(0, 0);
+  }
+
+  function toggleMuscle(muscle: Muscle) {
+    setMobility(false);
+    setMuscles(current => current.includes(muscle)
+      ? current.filter(item => item !== muscle) : [...current, muscle]);
+  }
+
+  async function generate() {
+    if (pain || busy || !preview.length) return;
+    const next = { id: crypto.randomUUID(), target, lines: preview };
     await write(async () => {
       await plans.put(next);
       setPlan(next);
-      if (lines.length < count) setNotice(`当前条件匹配到 ${lines.length} 个动作。`);
+      goToStep(0);
     });
   }
 
@@ -234,18 +254,18 @@ function App() {
         {notice && <p className="notice" role="status">{notice}</p>}
         {tab === '训练' && (
           <>
-            <section className="spread">
+            {plan && <section className="spread">
               <div className="intro">
                 <p className="date">{new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</p>
                 <h1>我的训练</h1>
-                <p>{plan ? '按组完成，做一组就勾一组。' : '选好部位和手边的器械，排一份训练。'}</p>
+                <p>按组记录进度。</p>
               </div>
               <div className="index">
                 <span>本次完成</span>
                 <strong>{doneSets}<small> / {totalSets} 组</small></strong>
                 <progress aria-label="已完成组数" max={totalSets || 1} value={doneSets} />
               </div>
-            </section>
+            </section>}
             <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => { setPain(event.target.checked); setAiAnswer(undefined); }} />我现在有疼痛或不适</label>
             {pain && <p className="notice">已暂停训练建议和组数记录。如果腰痛伴随会阴麻木、大小便控制变化或双腿无力，请立即到急诊就医。<a href="https://www.nhs.uk/conditions/back-pain/">查看 NHS 腰痛指引</a></p>}
             {!ready ? <p>正在读取本机记录…</p> : plan ? (
@@ -272,25 +292,79 @@ function App() {
                 </div>
               </section>
             ) : (
-              <form className="sheet" onSubmit={generate}>
-                <div className="sheet-header"><div><h2>安排本次训练</h2><p>默认包含自重动作。</p></div></div>
-                <div className="form-body">
-                  <div className="two">
-                    <label>训练部位<select value={target} onChange={event => setTarget(event.target.value)}>{Object.entries(targets).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-                    <label>动作数量<select value={count} onChange={event => setCount(Number(event.target.value))}>{[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} 个</option>)}</select></label>
-                  </div>
+              <section className="builder">
+                <ol className="builder-steps" aria-label="安排训练的步骤">
+                  {steps.map((label, index) => (
+                    <li key={label} data-done={index < step}>
+                      <button type="button" aria-current={index === step ? 'step' : undefined}
+                        onClick={() => goToStep(index)} disabled={index >= step}>
+                        <span>{index < step ? '✓' : String(index + 1).padStart(2, '0')}</span>{label}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                {step === 0 && <div className="builder-body">
+                  <h1>选择器械</h1>
+                  <p className="builder-note">自重动作已包含。选出你手边有的器械。</p>
                   <fieldset><legend>手边的器械</legend>
-                    <div className="chips">
-                      {driveGear.map(([id, label]) => <label className="chip" key={id}><input type="checkbox" checked={gear.includes(id)} onChange={event => setGear(event.target.checked ? [...gear, id] : gear.filter(entry => entry !== id))} /><span>{label}</span></label>)}
+                    <div className="gear-grid">
+                      {driveGear.map(([id, label]) => <label className="chip" key={id}>
+                        <input type="checkbox" checked={gear.includes(id)}
+                          onChange={event => setGear(event.target.checked ? [...gear, id] : gear.filter(entry => entry !== id))} />
+                        <span>{label}</span>
+                      </label>)}
                     </div>
                   </fieldset>
-                  <label className="check"><input type="checkbox" checked={advanced} onChange={event => setAdvanced(event.target.checked)} />包含进阶和高级动作</label>
+                  <label className="check"><input type="checkbox" checked={advanced}
+                    onChange={event => setAdvanced(event.target.checked)} />包含进阶和高级动作</label>
+                </div>}
+                {step === 1 && <div className="builder-body">
+                  <h1>选择肌肉</h1>
+                  <p className="builder-note">点击肌肉图选择部位，可以多选。</p>
+                  <div className="muscle-layout">
+                    <MuscleMap selected={muscles} onToggle={toggleMuscle} />
+                    <div className="muscle-options">
+                      <h2>肌群 <span>{muscles.length ? `已选 ${muscles.length}` : '可多选'}</span></h2>
+                      <div className="muscle-chips" aria-label="肌群列表">
+                        {(Object.keys(muscleNames) as Muscle[]).map(muscle => (
+                          <button key={muscle} type="button" aria-pressed={muscles.includes(muscle)}
+                            onClick={() => toggleMuscle(muscle)}>{muscleNames[muscle]}</button>
+                        ))}
+                      </div>
+                      <div className="muscle-tools">
+                        <button type="button" className="secondary" aria-pressed={mobility}
+                          onClick={() => { setMuscles([]); setMobility(!mobility); }}>活动度训练</button>
+                        {(muscles.length > 0 || mobility) && <button type="button" className="secondary"
+                          onClick={() => { setMuscles([]); setMobility(false); }}>清除选择</button>}
+                      </div>
+                      <p className="match-summary" role="status">{matches.length} 个匹配动作{!muscles.length && !mobility ? ' · 混合训练' : ''}</p>
+                      {unmatched.length > 0 && <p className="match-summary">当前器械与难度下无匹配：{unmatched.map(muscle => muscleNames[muscle]).join('、')}</p>}
+                    </div>
+                  </div>
+                </div>}
+                {step === 2 && <div className="builder-body">
+                  <h1>预览训练</h1>
+                  <p className="builder-note">{mobility ? '活动度训练' : muscles.length ? muscles.map(muscle => muscleNames[muscle]).join('、') : '混合训练'}</p>
+                  <label className="count-control">动作数量
+                    <select value={count} onChange={event => setCount(Number(event.target.value))}>
+                      {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} 个</option>)}
+                    </select>
+                  </label>
+                  {preview.length ? <ul className="plan-preview">{preview.map(line => (
+                    <li key={line.slug}><strong>{exerciseBySlug.get(line.slug)?.title}</strong><span>{line.sets} 组 · {line.reps}</span></li>
+                  ))}</ul> : <p className="match-summary">没有符合条件的动作。返回调整器械或肌群。</p>}
+                  {preview.length > 0 && preview.length < count && <p className="match-summary">按当前条件，本次可安排 {preview.length} 个动作。</p>}
+                  {unmatched.length > 0 && <p className="match-summary">无匹配动作：{unmatched.map(muscle => muscleNames[muscle]).join('、')}</p>}
+                  {unrepresented.length > 0 && <p className="match-summary">本次预览未覆盖：{unrepresented.map(muscle => muscleNames[muscle]).join('、')}</p>}
+                </div>}
+                <div className="builder-actions">
+                  {step ? <button className="secondary" onClick={() => goToStep(step - 1)}>上一步</button>
+                    : <button className="secondary" onClick={() => navigate('动作库')}>自己选动作</button>}
+                  {step < 2 ? <button className="primary" onClick={() => goToStep(step + 1)}>
+                    {step === 0 ? '选择肌肉' : '预览训练'}</button>
+                    : <button className="primary" onClick={() => void generate()} disabled={pain || busy || !preview.length}>开始训练</button>}
                 </div>
-                <div className="sheet-footer">
-                  <button className="secondary" type="button" onClick={() => navigate('动作库')}>自己选动作</button>
-                  <button className="primary" disabled={pain || busy}>生成训练</button>
-                </div>
-              </form>
+              </section>
             )}
           </>
         )}

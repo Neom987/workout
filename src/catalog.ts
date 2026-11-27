@@ -15,15 +15,17 @@ export const levels: Record<string, string> = { beginner: '入门', intermediate
 // Resolve public assets against the document so GitHub project subpaths also work.
 export const mediaUrl = (slug: string) => new URL(`./media/${slug}.mp4`, document.baseURI).href;
 
-export function buildPlan(target: string, gear: string[], count: number, advanced: boolean, previous: string[] = []) {
+export function availableExercises(gear: string[], advanced: boolean) {
   const available = new Set([...gear, 'bodyweight']);
-  const candidates = catalog.filter(item =>
-    (target === 'all' ? item.region !== 'mobility' : item.region === target)
-    && (advanced || item.level === 'beginner')
+  return catalog.filter(item =>
+    (advanced || item.level === 'beginner')
     && item.equipment.every(tool => available.has(tool)),
   );
+}
+
+export function buildPlan(candidates: Exercise[], count: number, previous: string[] = []) {
   const selected: Exercise[] = [];
-  const ranked = candidates.sort((a, b) => Number(previous.includes(a.slug)) - Number(previous.includes(b.slug)));
+  const ranked = [...candidates].sort((a, b) => Number(previous.includes(a.slug)) - Number(previous.includes(b.slug)));
   const usedMuscles = new Set<string>();
   for (const item of ranked) {
     if (!usedMuscles.has(item.primaryMuscle)) {
