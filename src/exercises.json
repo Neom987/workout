@@ -1,0 +1,1037 @@
+[
+  {
+    "slug": "dumbbell-bench-press",
+    "name": "Dumbbell Bench Press",
+    "primaryMuscle": "chest",
+    "region": "upper",
+    "equipment": [
+      "dumbbell",
+      "bench"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Press from mid-chest with wrists stacked over elbows",
+      "Keep shoulder blades pinned to the bench",
+      "Lower for two seconds, press without bouncing"
+    ],
+    "video": {
+      "bytes": 535961
+    }
+  },
+  {
+    "slug": "incline-bench-press",
+    "name": "Incline Bench Press",
+    "primaryMuscle": "chest",
+    "region": "upper",
+    "equipment": [
+      "barbell",
+      "bench"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Set the bench to 30-45 degrees",
+      "Touch the bar to the upper chest",
+      "Drive the bar up and slightly back"
+    ],
+    "video": {
+      "bytes": 491230
+    }
+  },
+  {
+    "slug": "exercise-ball-dumbbell-bench-press",
+    "name": "Stability Ball Dumbbell Press",
+    "primaryMuscle": "chest",
+    "region": "upper",
+    "equipment": [
+      "dumbbell",
+      "ball"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Rest head and upper back on the ball, hips level",
+      "Squeeze glutes to keep a flat bridge",
+      "Press dumbbells up over the chest"
+    ],
+    "video": {
+      "bytes": 590257
+    }
+  },
+  {
+    "slug": "chest-dip",
+    "name": "Chest Dip",
+    "primaryMuscle": "chest",
+    "region": "upper",
+    "equipment": [
+      "dipBars"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Lean the torso slightly forward",
+      "Lower until shoulders are just below elbows",
+      "Press up without locking out hard"
+    ],
+    "video": {
+      "bytes": 503569
+    }
+  },
+  {
+    "slug": "military-press",
+    "name": "Overhead Press",
+    "primaryMuscle": "shoulders",
+    "region": "upper",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Brace abs and squeeze glutes before each rep",
+      "Press in a straight line past the face",
+      "Finish with biceps beside the ears"
+    ],
+    "video": {
+      "bytes": 570359
+    }
+  },
+  {
+    "slug": "dumbbell-lateral-raise",
+    "name": "Dumbbell Lateral Raise",
+    "primaryMuscle": "shoulders",
+    "region": "upper",
+    "equipment": [
+      "dumbbell"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Soft bend in the elbows",
+      "Raise to shoulder height, lead with the elbows",
+      "Lower slowly, no swinging"
+    ],
+    "video": {
+      "bytes": 317798
+    }
+  },
+  {
+    "slug": "bent-over-low-pulley-rear-delt-fly",
+    "name": "Cable Rear Delt Fly",
+    "primaryMuscle": "shoulders",
+    "region": "upper",
+    "equipment": [
+      "cable"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Hinge forward with a flat back",
+      "Sweep arms wide in an arc",
+      "Pause when hands reach shoulder line"
+    ],
+    "video": {
+      "bytes": 630185
+    }
+  },
+  {
+    "slug": "close-grip-bench-press",
+    "name": "Close-Grip Bench Press",
+    "primaryMuscle": "triceps",
+    "region": "upper",
+    "equipment": [
+      "barbell",
+      "bench"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Hands shoulder-width apart",
+      "Keep elbows tucked close to the body",
+      "Touch the lower chest, press to lockout"
+    ],
+    "video": {
+      "bytes": 544845
+    }
+  },
+  {
+    "slug": "ez-bar-skullcrusher",
+    "name": "EZ Bar Skullcrusher",
+    "primaryMuscle": "triceps",
+    "region": "upper",
+    "equipment": [
+      "ezBar",
+      "bench"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Upper arms stay vertical",
+      "Lower the bar toward the forehead",
+      "Extend through the elbows only"
+    ],
+    "video": {
+      "bytes": 580309
+    }
+  },
+  {
+    "slug": "weighted-tricep-dips",
+    "name": "Weighted Tricep Dip",
+    "primaryMuscle": "triceps",
+    "region": "upper",
+    "equipment": [
+      "dipBars"
+    ],
+    "level": "advanced",
+    "cues": [
+      "Keep the torso upright",
+      "Lower to a 90-degree elbow angle",
+      "Press up and lock out the triceps"
+    ],
+    "video": {
+      "bytes": 349698
+    }
+  },
+  {
+    "slug": "standing-barbell-curl",
+    "name": "Standing Barbell Curl",
+    "primaryMuscle": "biceps",
+    "region": "upper",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Elbows stay pinned to the sides",
+      "Curl without leaning back",
+      "Lower all the way to full extension"
+    ],
+    "video": {
+      "bytes": 410834
+    }
+  },
+  {
+    "slug": "incline-dumbbell-curl",
+    "name": "Incline Dumbbell Curl",
+    "primaryMuscle": "biceps",
+    "region": "upper",
+    "equipment": [
+      "dumbbell",
+      "bench"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Let the arms hang straight down behind the torso",
+      "Curl while keeping elbows still",
+      "Squeeze at the top, lower slowly"
+    ],
+    "video": {
+      "bytes": 568802
+    }
+  },
+  {
+    "slug": "dumbbell-hammer-preacher-curl",
+    "name": "Hammer Preacher Curl",
+    "primaryMuscle": "biceps",
+    "region": "upper",
+    "equipment": [
+      "dumbbell",
+      "bench"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Neutral grip, thumb on top",
+      "Armpit snug against the pad",
+      "Stop just short of vertical at the top"
+    ],
+    "video": {
+      "bytes": 685184
+    }
+  },
+  {
+    "slug": "seated-barbell-wrist-curl",
+    "name": "Seated Wrist Curl",
+    "primaryMuscle": "forearm",
+    "region": "upper",
+    "equipment": [
+      "barbell",
+      "bench"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Forearms rest on the thighs, palms up",
+      "Let the bar roll to the fingertips",
+      "Curl the wrists up and squeeze"
+    ],
+    "video": {
+      "bytes": 495081
+    }
+  },
+  {
+    "slug": "reverse-grip-barbell-curl",
+    "name": "Reverse-Grip EZ Curl",
+    "primaryMuscle": "forearm",
+    "region": "upper",
+    "equipment": [
+      "ezBar"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Overhand grip on the angled part of the bar",
+      "Keep wrists neutral as you curl",
+      "Lower under control"
+    ],
+    "video": {
+      "bytes": 370334
+    }
+  },
+  {
+    "slug": "plate-pinch-carry",
+    "name": "Plate Pinch Carry",
+    "primaryMuscle": "forearm",
+    "region": "upper",
+    "equipment": [
+      "plate"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Pinch two plates smooth side out",
+      "Walk tall with short steps",
+      "Set down before the grip fails"
+    ],
+    "video": {
+      "bytes": 847319
+    }
+  },
+  {
+    "slug": "barbell-shrug",
+    "name": "Barbell Shrug",
+    "primaryMuscle": "traps",
+    "region": "upper",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Stand tall, arms straight",
+      "Lift shoulders toward the ears",
+      "Hold one second, no rolling"
+    ],
+    "video": {
+      "bytes": 361259
+    }
+  },
+  {
+    "slug": "dumbbell-shrug",
+    "name": "Dumbbell Shrug",
+    "primaryMuscle": "traps",
+    "region": "upper",
+    "equipment": [
+      "dumbbell"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Dumbbells at the sides, neutral grip",
+      "Shrug straight up",
+      "Lower to a full stretch"
+    ],
+    "video": {
+      "bytes": 395334
+    }
+  },
+  {
+    "slug": "barbell-upright-row",
+    "name": "Barbell Upright Row",
+    "primaryMuscle": "traps",
+    "region": "upper",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Grip just outside shoulder-width",
+      "Pull the bar up leading with the elbows",
+      "Stop at lower-chest height"
+    ],
+    "video": {
+      "bytes": 303755
+    }
+  },
+  {
+    "slug": "seated-cable-row",
+    "name": "Seated Cable Row",
+    "primaryMuscle": "upperBack",
+    "region": "upper",
+    "equipment": [
+      "cable"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Sit tall with a slight knee bend",
+      "Pull the handle to the lower ribs",
+      "Let the shoulder blades reach forward on the return"
+    ],
+    "video": {
+      "bytes": 432526
+    }
+  },
+  {
+    "slug": "machine-t-bar-row",
+    "name": "Chest-Supported T-Bar Row",
+    "primaryMuscle": "upperBack",
+    "region": "upper",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Chest stays on the pad",
+      "Drive elbows back past the torso",
+      "Pause and squeeze the shoulder blades"
+    ],
+    "video": {
+      "bytes": 529219
+    }
+  },
+  {
+    "slug": "bent-over-row",
+    "name": "Barbell Bent-Over Row",
+    "primaryMuscle": "upperBack",
+    "region": "upper",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Hinge to about 45 degrees, flat back",
+      "Row the bar to the belly button",
+      "Lower without losing the hinge"
+    ],
+    "video": {
+      "bytes": 531910
+    }
+  },
+  {
+    "slug": "lat-pull-down",
+    "name": "Lat Pulldown",
+    "primaryMuscle": "lats",
+    "region": "upper",
+    "equipment": [
+      "cable"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Grip just outside the shoulders",
+      "Pull the bar to the upper chest",
+      "Control the bar all the way up"
+    ],
+    "video": {
+      "bytes": 488608
+    }
+  },
+  {
+    "slug": "wide-grip-pull-up",
+    "name": "Wide-Grip Pull-Up",
+    "primaryMuscle": "lats",
+    "region": "upper",
+    "equipment": [
+      "pullupBar"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Start from a dead hang",
+      "Pull the chest toward the bar",
+      "Lower all the way each rep"
+    ],
+    "video": {
+      "bytes": 419675
+    }
+  },
+  {
+    "slug": "straight-arm-lat-pull-down",
+    "name": "Straight-Arm Pulldown",
+    "primaryMuscle": "lats",
+    "region": "upper",
+    "equipment": [
+      "cable"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Arms nearly straight, slight hinge",
+      "Sweep the bar down to the thighs",
+      "Feel the lats, not the triceps"
+    ],
+    "video": {
+      "bytes": 641063
+    }
+  },
+  {
+    "slug": "superman",
+    "name": "Superman",
+    "primaryMuscle": "lowerBack",
+    "region": "core",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Lie face down, arms extended",
+      "Lift arms and legs together",
+      "Hold two seconds at the top"
+    ],
+    "video": {
+      "bytes": 507965
+    }
+  },
+  {
+    "slug": "sit-up",
+    "name": "Sit-Up",
+    "primaryMuscle": "abs",
+    "region": "core",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Feet anchored, knees bent",
+      "Curl up one vertebra at a time",
+      "Lower slowly to the floor"
+    ],
+    "video": {
+      "bytes": 355090
+    }
+  },
+  {
+    "slug": "lying-floor-leg-raise",
+    "name": "Lying Leg Raise",
+    "primaryMuscle": "abs",
+    "region": "core",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Press the lower back into the floor",
+      "Raise straight legs to vertical",
+      "Lower until just above the floor"
+    ],
+    "video": {
+      "bytes": 593734
+    }
+  },
+  {
+    "slug": "weighted-crunch",
+    "name": "Weighted Plate Crunch",
+    "primaryMuscle": "abs",
+    "region": "core",
+    "equipment": [
+      "plate"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Hold the plate over the chest",
+      "Crunch the ribs toward the hips",
+      "Exhale hard at the top"
+    ],
+    "video": {
+      "bytes": 515602
+    }
+  },
+  {
+    "slug": "tall-kneeling-cable-lift",
+    "name": "Kneeling Cable Lift",
+    "primaryMuscle": "obliques",
+    "region": "core",
+    "equipment": [
+      "cable"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Kneel tall, hips square",
+      "Lift the rope diagonally across the body",
+      "Resist rotation on the way back"
+    ],
+    "video": {
+      "bytes": 557043
+    }
+  },
+  {
+    "slug": "tall-kneeling-cable-chop",
+    "name": "Kneeling Cable Chop",
+    "primaryMuscle": "obliques",
+    "region": "core",
+    "equipment": [
+      "cable"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Start high on one side",
+      "Chop down across the body",
+      "Keep the hips facing forward"
+    ],
+    "video": {
+      "bytes": 536918
+    }
+  },
+  {
+    "slug": "split-stance-cable-lift",
+    "name": "Split-Stance Cable Lift",
+    "primaryMuscle": "obliques",
+    "region": "core",
+    "equipment": [
+      "cable"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Narrow split stance",
+      "Lift from low to high across the body",
+      "Stay balanced through the front foot"
+    ],
+    "video": {
+      "bytes": 636756
+    }
+  },
+  {
+    "slug": "barbell-hip-thrust",
+    "name": "Barbell Hip Thrust",
+    "primaryMuscle": "glutes",
+    "region": "lower",
+    "equipment": [
+      "barbell",
+      "bench"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Upper back on the bench edge, bar over the hips",
+      "Drive through the heels to full hip extension",
+      "Chin tucked, ribs down at the top"
+    ],
+    "video": {
+      "bytes": 479580
+    }
+  },
+  {
+    "slug": "hyperextension",
+    "name": "Back Extension",
+    "primaryMuscle": "glutes",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Pad just below the hip crease",
+      "Hinge down with a flat back",
+      "Rise until the body forms a line"
+    ],
+    "video": {
+      "bytes": 446825
+    }
+  },
+  {
+    "slug": "good-mornings",
+    "name": "Good Morning",
+    "primaryMuscle": "glutes",
+    "region": "lower",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "advanced",
+    "cues": [
+      "Bar on the upper back, soft knees",
+      "Push the hips back until the torso nears parallel",
+      "Stand up by squeezing the glutes"
+    ],
+    "video": {
+      "bytes": 441917
+    }
+  },
+  {
+    "slug": "barbell-back-squat",
+    "name": "Barbell Back Squat",
+    "primaryMuscle": "quads",
+    "region": "lower",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Brace before you descend",
+      "Knees track over the toes",
+      "Drive up through the whole foot"
+    ],
+    "video": {
+      "bytes": 589793
+    }
+  },
+  {
+    "slug": "leg-press",
+    "name": "Leg Press",
+    "primaryMuscle": "quads",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Feet shoulder-width, mid platform",
+      "Lower until knees reach about 90 degrees",
+      "Do not lock the knees at the top"
+    ],
+    "video": {
+      "bytes": 667366
+    }
+  },
+  {
+    "slug": "machine-hack-squat",
+    "name": "Hack Squat",
+    "primaryMuscle": "quads",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Back flat against the pad",
+      "Sink deep with control",
+      "Push through the mid-foot"
+    ],
+    "video": {
+      "bytes": 750603
+    }
+  },
+  {
+    "slug": "exercise-ball-wall-squat",
+    "name": "Stability Ball Wall Squat",
+    "primaryMuscle": "quads",
+    "region": "lower",
+    "equipment": [
+      "ball"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Ball between the lower back and the wall",
+      "Squat down with the ball rolling with you",
+      "Stand tall and squeeze the glutes"
+    ],
+    "video": {
+      "bytes": 340239
+    }
+  },
+  {
+    "slug": "stiff-leg-deadlift",
+    "name": "Stiff-Leg Deadlift",
+    "primaryMuscle": "hamstrings",
+    "region": "lower",
+    "equipment": [
+      "barbell"
+    ],
+    "level": "intermediate",
+    "cues": [
+      "Soft knees, bar close to the legs",
+      "Hinge until you feel a strong hamstring stretch",
+      "Return by driving the hips forward"
+    ],
+    "video": {
+      "bytes": 421810
+    }
+  },
+  {
+    "slug": "seated-leg-curl",
+    "name": "Seated Leg Curl",
+    "primaryMuscle": "hamstrings",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Line the knee up with the machine pivot",
+      "Curl the pad under the seat",
+      "Return slowly, keep tension"
+    ],
+    "video": {
+      "bytes": 530075
+    }
+  },
+  {
+    "slug": "exercise-ball-leg-curl",
+    "name": "Stability Ball Leg Curl",
+    "primaryMuscle": "hamstrings",
+    "region": "lower",
+    "equipment": [
+      "ball"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Heels on the ball, hips lifted",
+      "Curl the ball toward the glutes",
+      "Keep the hips up throughout"
+    ],
+    "video": {
+      "bytes": 443191
+    }
+  },
+  {
+    "slug": "nordic-hamstring-curl",
+    "name": "Nordic Hamstring Curl",
+    "primaryMuscle": "hamstrings",
+    "region": "lower",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "advanced",
+    "cues": [
+      "Kneel with ankles anchored",
+      "Lower the body forward as slowly as possible",
+      "Catch with the hands, push back up"
+    ],
+    "video": {
+      "bytes": 625988
+    }
+  },
+  {
+    "slug": "standing-machine-calf-raise",
+    "name": "Standing Calf Raise",
+    "primaryMuscle": "calves",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Balls of the feet on the edge",
+      "Rise as high as possible",
+      "Lower into a full stretch"
+    ],
+    "video": {
+      "bytes": 457605
+    }
+  },
+  {
+    "slug": "seated-calf-raise",
+    "name": "Seated Calf Raise",
+    "primaryMuscle": "calves",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Pad snug above the knees",
+      "Press up through the big toe",
+      "Pause in the stretch"
+    ],
+    "video": {
+      "bytes": 557530
+    }
+  },
+  {
+    "slug": "45-degree-leg-press-calf-raise",
+    "name": "Leg Press Calf Raise",
+    "primaryMuscle": "calves",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Only the balls of the feet on the platform",
+      "Knees straight but not locked",
+      "Full range, slow tempo"
+    ],
+    "video": {
+      "bytes": 757410
+    }
+  },
+  {
+    "slug": "hip-adduction-machine",
+    "name": "Hip Adduction Machine",
+    "primaryMuscle": "adductors",
+    "region": "lower",
+    "equipment": [
+      "machine"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Sit upright against the pad",
+      "Squeeze the legs together",
+      "Open slowly to a comfortable stretch"
+    ],
+    "video": {
+      "bytes": 351994
+    }
+  },
+  {
+    "slug": "alternating-lateral-lunge-with-overhead-reach",
+    "name": "Lateral Lunge with Reach",
+    "primaryMuscle": "adductors",
+    "region": "lower",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Step wide and sit into one hip",
+      "Reach both arms overhead",
+      "Alternate sides with control"
+    ],
+    "video": {
+      "bytes": 756229
+    }
+  },
+  {
+    "slug": "deep-squat-prying",
+    "name": "Deep Squat Pry",
+    "primaryMuscle": "adductors",
+    "region": "lower",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Sink into a deep squat, heels down",
+      "Use the elbows to press the knees out",
+      "Shift side to side slowly"
+    ],
+    "video": {
+      "bytes": 501514
+    }
+  },
+  {
+    "slug": "cable-hip-abduction",
+    "name": "Cable Hip Abduction",
+    "primaryMuscle": "abductors",
+    "region": "lower",
+    "equipment": [
+      "cable"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Cuff on the outside ankle",
+      "Sweep the leg out without leaning",
+      "Return over two seconds"
+    ],
+    "video": {
+      "bytes": 350458
+    }
+  },
+  {
+    "slug": "cradle-walk",
+    "name": "Cradle Walk",
+    "primaryMuscle": "hipFlexors",
+    "region": "mobility",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Lift one shin and hug it toward the chest",
+      "Rise onto the standing toes",
+      "Step forward and switch sides"
+    ],
+    "video": {
+      "bytes": 569861
+    }
+  },
+  {
+    "slug": "fire-hydrant-circles",
+    "name": "Fire Hydrant Circles",
+    "primaryMuscle": "hipFlexors",
+    "region": "mobility",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Hands under shoulders, knees under hips",
+      "Draw big circles with one knee",
+      "Keep the torso still"
+    ],
+    "video": {
+      "bytes": 432945
+    }
+  },
+  {
+    "slug": "kneeling-posterior-hip-capsule-mobilization",
+    "name": "Kneeling Hip Capsule Mobilization",
+    "primaryMuscle": "hipFlexors",
+    "region": "mobility",
+    "equipment": [
+      "bodyweight"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Kneel with one leg crossed behind",
+      "Shift the hips back and to the side",
+      "Breathe into the stretch"
+    ],
+    "video": {
+      "bytes": 449470
+    }
+  },
+  {
+    "slug": "it-band-foam-rolling",
+    "name": "IT Band Foam Rolling",
+    "primaryMuscle": "itBand",
+    "region": "mobility",
+    "equipment": [
+      "roller"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Lie on your side over the roller",
+      "Roll from hip to just above the knee",
+      "Pause on tight spots for a breath"
+    ],
+    "video": {
+      "bytes": 547525
+    }
+  },
+  {
+    "slug": "plantar-fascia-lacrosse-ball",
+    "name": "Plantar Fascia Release",
+    "primaryMuscle": "plantar",
+    "region": "mobility",
+    "equipment": [
+      "lacrosse"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Stand and place the ball under the arch",
+      "Roll heel to toe with light pressure",
+      "Spend extra time on tender spots"
+    ],
+    "video": {
+      "bytes": 472690
+    }
+  },
+  {
+    "slug": "palmar-fascia-lacrosse-ball",
+    "name": "Palm Release",
+    "primaryMuscle": "palmar",
+    "region": "mobility",
+    "equipment": [
+      "lacrosse"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Pin the ball under the palm on a table",
+      "Roll in small circles",
+      "Open and close the fingers as you roll"
+    ],
+    "video": {
+      "bytes": 438529
+    }
+  },
+  {
+    "slug": "neck-tiger-tail",
+    "name": "Neck Release",
+    "primaryMuscle": "neck",
+    "region": "mobility",
+    "equipment": [
+      "roller"
+    ],
+    "level": "beginner",
+    "cues": [
+      "Roll the stick along the side of the neck",
+      "Use gentle pressure only",
+      "Turn the head slowly while rolling"
+    ],
+    "video": {
+      "bytes": 470511
+    }
+  }
+]

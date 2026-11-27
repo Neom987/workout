@@ -1,0 +1,18 @@
+import Dexie, { type Table } from 'dexie';
+
+export type Line = { slug: string; sets: number; reps: string; completed: number };
+export type Plan = { id: string; target: string; lines: Line[] };
+export type Session = Plan & { finishedAt: number };
+
+const db = new Dexie('training-notebook');
+db.version(1).stores({ plan: 'id', history: 'id, finishedAt' });
+
+export const plans = db.table('plan') as Table<Plan, string>;
+export const history = db.table('history') as Table<Session, string>;
+
+export function finishPlan(plan: Plan) {
+  return db.transaction('rw', [plans, history], async () => {
+    if (!(await history.get(plan.id))) await history.add({ ...plan, finishedAt: Date.now() });
+    await plans.delete(plan.id);
+  });
+}
