@@ -12,6 +12,8 @@ import { suggest, applySuggestion, undoSuggestion, cycleSuggestions, type Sugges
 import './style.css';
 import './v22.css';
 import { PoseLab } from './PoseLab';
+import { AutoPlanForm } from './AutoPlanForm';
+import { starterExercises } from './autoPlan';
 
 type Tab = '训练' | '计划' | '动作库' | '我的';
 const tabs: Tab[] = ['训练', '计划', '动作库', '我的'];
@@ -31,6 +33,9 @@ function App() {
   const [profile,setProfile] = useState<Profile>();
   const [day,setDay] = useState(dateKey());
   const [builderOpen,setBuilderOpen] = useState(false);
+  const [autoOpen,setAutoOpen] = useState(false);
+  const [bundled,setBundled] = useState<Exercise[]>([]);
+  const [catalogStatus,setCatalogStatus] = useState('正在加载动作目录…');
   const [libraryMuscles,setLibraryMuscles] = useState<Muscle[]>([]);
   const [coachOpen,setCoachOpen] = useState(false);
   const [poseOpen,setPoseOpen] = useState(false);
@@ -83,9 +88,9 @@ function App() {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const aiOutput = aiAnswer?.plan === plan ? aiAnswer?.text : undefined;
   const nextLine = plan?.lines.find(line => setEntries(line).some(e=>!e.done&&!e.skipped));
-  const catalog = useMemo<Exercise[]>(() => [...builtInCatalog, ...imported], [imported]);
+  const catalog = useMemo<Exercise[]>(() => [...new Map([...builtInCatalog,...starterExercises,...bundled,...imported].map(e=>[e.slug,e])).values()], [bundled,imported]);
   const exerciseBySlug = useMemo(() => new Map(catalog.map(item => [item.slug, item])), [catalog]);
-  const extraGear = useMemo(() => [...new Set(imported.flatMap(item => item.equipment))].filter(id => !Object.hasOwn(equipment, id)), [imported]);
+  const extraGear = useMemo(() => [...new Set(catalog.flatMap(item => item.equipment))].filter(id => !Object.hasOwn(equipment, id)), [catalog]);
   const availableGear = [...Object.keys(equipment), ...extraGear];
   const results = catalog.filter(item =>
     (filterRegion === 'all' || item.region === filterRegion)
@@ -120,6 +125,20 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const controller=new AbortController();
+    async function load(){
+      try{
+        const response=await fetch(new URL('./workout-cool/catalog.csv',document.baseURI),{signal:controller.signal});
+        if(!response.ok)throw Error('目录未发布');
+        const {importWorkoutCool}=await import('./importWorkoutCool');
+        const entries=importWorkoutCool(await response.text());
+        if(entries.length<1044)throw Error('目录数量不完整');
+        if(!controller.signal.aborted){setBundled(entries);setCatalogStatus('Workout.cool · '+entries.length+' 个动作已自动加载');}
+      }catch{if(!controller.signal.aborted)setCatalogStatus('完整目录暂不可用，保留内置与本机动作。联网刷新后重试。');}
+    }
+    void load();return()=>controller.abort();
+  }, []);
+  useEffect(() => {
     if (!plan?.startedAt && (!restEnds || restEnds <= Date.now())) return;
     const interval = window.setInterval(() => {
       const timestamp = Date.now();
@@ -134,6 +153,7 @@ function App() {
   }, [detail]);
 
   function navigate(next: Tab) {
+    setAutoOpen(false);
     setPoseOpen(false);
     setTab(next);
     setNotice('');
@@ -193,10 +213,10 @@ function App() {
     });
   }
 
-  async function saveCyclePlan(input:CyclePlan) {
+  async function saveCyclePlan(input:CyclePlan, person?:Profile) {
     if(writing.current)return false;
     writing.current=true;setBusy(true);
-    try { await saveCycle(input); setCyclePlans(await cycles.toArray()); setNotice('计划已保存。'); return true; }
+    try { await saveCycle(input,person); if(person)setProfile(person); setCyclePlans(await cycles.toArray()); setNotice('计划已保存。'); return true; }
     catch {setNotice('计划保存失败。');return false;}
     finally{writing.current=false;setBusy(false);}
   }
@@ -395,7 +415,7 @@ function App() {
             </section>}
             <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => void markPain(event.target.checked)} />我现在有疼痛或不适</label>
             {pain && <p className="notice">已暂停训练建议和组数记录。如果腰痛伴随会阴麻木、大小便控制变化或双腿无力，请立即到急诊就医。<a href="https://www.nhs.uk/conditions/back-pain/">查看 NHS 腰痛指引</a></p>}
-            {!ready ? <p>正在读取本机记录…</p> : plan ? (
+            {!ready ? <p>正在读取本机记录…</p> : autoOpen ? null : plan ? (
               <section className="session-workout">
                 <div className="session-toolbar">
                   <h2>{targets[plan.target] ?? plan.target ?? '自选训练'}</h2>
@@ -415,8 +435,9 @@ function App() {
             ) : !builderOpen ? <section className="daily-panel"><h1>今日训练</h1><div className="date-nav"><button className="secondary" onClick={()=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()-1);setDay(dateKey(d));}}>‹</button><input aria-label="训练日期" type="date" value={day} onChange={e=>e.target.value&&setDay(e.target.value)}/><button className="secondary" onClick={()=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+1);setDay(dateKey(d));}}>›</button></div>
               <h2>{dailyTask?.title??(activeCycle?'休息日':'尚未安排训练')}</h2>
               {dailyTask?.lines.map(line=><div className="daily-row" key={line.slug}><strong>{exerciseBySlug.get(line.slug)?.title??line.slug}</strong><span>{line.sets} 组 · {line.reps}</span></div>)}
+              {!activeCycle&&<button className="primary wide" disabled={busy||pain} onClick={()=>setAutoOpen(true)}>自动生成训练计划</button>}
               {dailyTask&&<button className="primary wide" disabled={busy||pain} onClick={()=>void generate(undefined,true)}>开始训练</button>}
-              <div className="action-row"><button className="secondary" onClick={()=>navigate('计划')}>{activeCycle?'编辑计划':'创建计划'}</button><button className="secondary" disabled={pain} onClick={()=>{setBuilderOpen(true);setStep(0);}}>自由训练</button></div>
+              <div className="action-row"><button className="secondary" onClick={()=>navigate('计划')}>{activeCycle?'编辑计划':'手动创建计划'}</button><button className="secondary" disabled={pain} onClick={()=>{setBuilderOpen(true);setStep(0);}}>自由训练</button></div>
               <button className="text-btn" onClick={()=>navigate('动作库')}>直接选择动作</button>
             </section> : (
               <section className="builder"><button className="secondary" onClick={()=>setBuilderOpen(false)}>返回今日训练</button>
@@ -473,13 +494,15 @@ function App() {
           </>
         )}
 
-        {tab === '计划' && <CyclePlanner onDetail={setDetail} items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={busy} seed={sessions[0]?.lines}/>}
+        {tab === '计划' && !autoOpen && <button className="primary wide" disabled={busy||pain} onClick={()=>setAutoOpen(true)}>自动生成训练计划</button>}
+        {(tab==='训练'||tab==='计划')&&autoOpen&&<AutoPlanForm profile={profile} catalog={catalog} locked={busy||pain} onClose={()=>setAutoOpen(false)} onSave={async(p,person)=>{const ok=await saveCyclePlan(p,person);if(ok){setDay(p.startDate);navigate('训练');}return ok;}}/>}
+        {tab === '计划' && !autoOpen && <CyclePlanner onDetail={setDetail} items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={busy} seed={sessions[0]?.lines}/>}
         {tab === '动作库' && (
           <>
             <h1>动作库</h1>
-            <p className="lead">搜索动作，查看视频和动作要点。</p>
+            <p className="lead">搜索动作，查看视频和动作要点。</p><p role="status" className="muted">{catalogStatus} · 共 {catalog.length} 条目录记录</p>
             <details className="catalog-import">
-              <summary>导入 Workout.cool 动作库{imported.length > 0 ? `（本机 ${imported.length} 个）` : ''}</summary>
+              <summary>导入其他 CSV（可选）{imported.length > 0 ? `（本机 ${imported.length} 个）` : ''}</summary>
               <p>选择你有权使用的 Workout.cool 格式 CSV。导入在当前浏览器完成。文件内的视频链接可联网打开。</p>
               <label>选择 CSV <input type="file" aria-label="选择 Workout.cool CSV" accept=".csv,text/csv" disabled={!ready || importing}
                 onChange={event => {
