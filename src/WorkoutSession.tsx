@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { exerciseBySlug, type Exercise } from './catalog';
+import type { Exercise } from './catalog';
 import type { Line, Plan, SetEntry } from './database';
 
 export function setEntries(line: Line) {
   return Array.from({ length: line.sets }, (_, index) => line.entries?.[index] ?? { done: index < line.completed });
 }
 
-export function WorkoutSession({ plan, locked, onUpdate, onDetail }: {
+export function WorkoutSession({ plan, locked, exerciseBySlug, onUpdate, onDetail }: {
   plan: Plan;
   locked: boolean;
+  exerciseBySlug: ReadonlyMap<string, Exercise>;
   onUpdate: (line: Line) => void;
   onDetail: (exercise: Exercise) => void;
 }) {

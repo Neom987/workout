@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { equipment, exerciseBySlug, type Exercise } from './catalog';
+import { equipment, equipmentName, exerciseMatches, type Exercise } from './catalog';
 import { muscleNames, type Muscle } from './MuscleMap';
 import type { Line } from './database';
 
@@ -29,20 +29,20 @@ const equipmentArt: Record<string, string> = {
 };
 const gearOrder = [...Object.keys(equipmentArt), ...Object.keys(equipment).filter(key => !equipmentArt[key])];
 
-export function EquipmentCards({ gear, onToggle }: { gear: string[]; onToggle: (item: string) => void }) {
+export function EquipmentCards({ gear, extraGear, onToggle }: { gear: string[]; extraGear: string[]; onToggle: (item: string) => void }) {
   return <div className="equipment-grid">
-    {gearOrder.map(id => <label className="equipment-card" key={id}>
+    {[...gearOrder, ...extraGear].map(id => <label className="equipment-card" key={id}>
       <input type="checkbox" checked={gear.includes(id)} onChange={() => onToggle(id)} />
       <span className="equipment-card-body">
         {equipmentArt[id] && <img alt="" width="80" height="64" src={`./workout-cool/${equipmentArt[id]}.png`} />}
-        {equipment[id]}
+        {equipmentName(id)}
       </span>
     </label>)}
   </div>;
 }
 
 export function muscleLabel(id: string) {
-  return ['upperBack', 'lats', 'lowerBack'].includes(id) ? muscleNames.back : muscleNames[id as Muscle] ?? '活动度';
+  return ['upperBack', 'lats', 'lowerBack'].includes(id) ? muscleNames.back : muscleNames[id as Muscle] ?? ({ full: '全身', neck: '颈部', hipFlexors: '髋屈肌', itBand: '大腿外侧', plantar: '足底', palmar: '手掌', unspecified: '未标注肌群' } as Record<string, string>)[id] ?? id;
 }
 
 function SortableExercise({ slug, children, title, move }: {
@@ -65,27 +65,30 @@ function SortableExercise({ slug, children, title, move }: {
   </li>;
 }
 
-export function PlanEditor({ lines, candidates, favorites, onChange, onDetail }: {
+export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onChange, onDetail }: {
   lines: Line[];
   candidates: Exercise[];
+  exerciseBySlug: ReadonlyMap<string, Exercise>;
   favorites: string[];
   onChange: (lines: Line[]) => void;
   onDetail: (item: Exercise) => void;
 }) {
   const [picker, setPicker] = useState<{ replace?: string }>();
   const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(48);
   const [starred, setStarred] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const selected = new Set(lines.map(line => line.slug));
   const choices = candidates.filter(item => !selected.has(item.slug));
   const visible = choices.filter(item => (!starred || favorites.includes(item.slug))
-    && `${item.title} ${item.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+    && exerciseMatches(item, query.trim().toLocaleLowerCase()));
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
   );
 
   function openPicker(replace?: string) {
     setQuery('');
+    setLimit(48);
     setStarred(false);
     setPicker({ replace });
     dialog.current?.showModal();
@@ -115,7 +118,7 @@ export function PlanEditor({ lines, candidates, favorites, onChange, onDetail }:
               <button className="exercise-preview-video" type="button" onClick={() => onDetail(item)} aria-label={`播放${item.title}示范`}>▶</button>
               <div className="exercise-preview-name">
                 <button className="text-btn" onClick={() => onDetail(item)}>{item.title}</button>
-                <small>{muscleLabel(item.primaryMuscle)} · {item.equipment.map(gear => equipment[gear]).join('、')}</small>
+                <small>{muscleLabel(item.primaryMuscle)} · {item.equipment.map(equipmentName).join('、')}</small>
               </div>
               <details className="exercise-actions">
                 <summary aria-label={`${item.title}操作`}>⋮</summary>
@@ -137,13 +140,14 @@ export function PlanEditor({ lines, candidates, favorites, onChange, onDetail }:
       <div className="dialog-header"><h2>{picker?.replace ? '选择替代动作' : '添加动作'}</h2>
         <button className="secondary" onClick={() => dialog.current?.close()}>关闭</button></div>
       <div className="dialog-body exercise-picker">
-        <input type="search" autoFocus aria-label="搜索可用动作" placeholder="搜索可用动作" value={query} onChange={event => setQuery(event.target.value)} />
-        <label className="check"><input type="checkbox" checked={starred} onChange={event => setStarred(event.target.checked)} />只看收藏</label>
-        {visible.length > 0 ? <ul className="results">{visible.map(item => (
+        <input type="search" autoFocus aria-label="搜索可用动作" placeholder="搜索可用动作" value={query} onChange={event => { setQuery(event.target.value); setLimit(48); }} />
+        <label className="check"><input type="checkbox" checked={starred} onChange={event => { setStarred(event.target.checked); setLimit(48); }} />只看收藏</label>
+        {visible.length > 0 ? <ul className="results">{visible.slice(0, limit).map(item => (
           <li key={item.slug}><button onClick={() => choose(item, picker?.replace)}>
             <span className="play-icon" aria-hidden="true">+</span><strong>{item.title}</strong><span className="region">{muscleLabel(item.primaryMuscle)}</span>
           </button></li>
         ))}</ul> : <p>没有匹配动作。</p>}
+        {limit < visible.length && <button className="secondary result-more" onClick={() => setLimit(current => current + 48)}>显示更多动作</button>}
       </div>
     </dialog>
   </>;

@@ -13,10 +13,12 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@mlc-ai/web-llm": "^0.2.89",
     "dexie": "^4.4.7",
+    "papaparse": "^5.7.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2",

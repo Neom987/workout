@@ -1,8 +1,8 @@
-import { StrictMode, useEffect, useRef, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { availableExercises, buildPlan, catalog, equipment, exerciseBySlug, levels, mediaUrl, regions, type Exercise } from './catalog';
-import { favorites, finishPlan, history, plans, type Line, type Plan, type Session } from './database';
+import { availableExercises, buildPlan, catalog as builtInCatalog, equipment, equipmentName, exerciseMatches, exerciseMuscles, levels, mediaUrl, regions, type Exercise } from './catalog';
+import { favorites, finishPlan, history, importedExercises, plans, saveImportedExercises, type Line, type Plan, type Session } from './database';
 import { MuscleMap, muscleNames, type Muscle } from './MuscleMap';
 import { EquipmentCards, muscleLabel, newLine, PlanEditor, StepperHeader } from './PlanEditor';
 import { setEntries, WorkoutSession } from './WorkoutSession';
@@ -12,7 +12,7 @@ type Tab = '训练' | '动作库' | '教练' | '记录';
 const tabs: Tab[] = ['训练', '动作库', '教练', '记录'];
 const targets: Record<string, string> = { all: '混合训练', muscles: '目标肌群训练', ...regions };
 const formatDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const videoSize = (catalog.reduce((total, item) => total + item.video.bytes, 0) / 1024 ** 2).toFixed(1);
+const videoSize = (builtInCatalog.reduce((total, item) => total + item.video.bytes, 0) / 1024 ** 2).toFixed(1);
 const viewQuestions = ['解释这份计划的安排', '总结这次训练进度'];
 const restLength = 60;
 const updateWorker = registerSW({
@@ -37,6 +37,10 @@ function App() {
   const [restEnds, setRestEnds] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [query, setQuery] = useState('');
+  const [imported, setImported] = useState<Exercise[]>([]);
+  const [importing, setImporting] = useState(false);
+  const [importStatus, setImportStatus] = useState('');
+  const [resultLimit, setResultLimit] = useState(48);
   const [favoriteSlugs, setFavoriteSlugs] = useState<string[]>([]);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [filterRegion, setFilterRegion] = useState('all');
@@ -61,23 +65,27 @@ function App() {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const aiOutput = aiAnswer?.plan === plan ? aiAnswer?.text : undefined;
   const nextLine = plan?.lines.find(line => line.completed < line.sets);
+  const catalog = useMemo<Exercise[]>(() => [...builtInCatalog, ...imported], [imported]);
+  const exerciseBySlug = useMemo(() => new Map(catalog.map(item => [item.slug, item])), [catalog]);
+  const extraGear = useMemo(() => [...new Set(imported.flatMap(item => item.equipment))].filter(id => !Object.hasOwn(equipment, id)), [imported]);
+  const availableGear = [...Object.keys(equipment), ...extraGear];
   const results = catalog.filter(item =>
     (filterRegion === 'all' || item.region === filterRegion)
     && (filterGear === 'all' || item.equipment.includes(filterGear))
     && (!onlyFavorites || favoriteSlugs.includes(item.slug))
-    && `${item.title} ${item.name}`.toLocaleLowerCase().includes(normalizedQuery),
+    && exerciseMatches(item, normalizedQuery),
   );
 
-  const available = availableExercises(gear, advanced);
+  const available = availableExercises(catalog, gear, advanced);
   const target = mobility ? 'mobility' : 'muscles';
   const matches = available.filter(item => mobility ? item.region === 'mobility'
-    : muscles.some(muscle => muscleNames[muscle] === muscleLabel(item.primaryMuscle)) && item.region !== 'mobility');
-  const unmatched = muscles.filter(muscle => !matches.some(item => muscleNames[muscle] === muscleLabel(item.primaryMuscle)));
+    : muscles.some(muscle => exerciseMuscles(item).some(id => muscleNames[muscle] === muscleLabel(id))) && item.region !== 'mobility');
+  const unmatched = muscles.filter(muscle => !matches.some(item => exerciseMuscles(item).some(id => muscleNames[muscle] === muscleLabel(id))));
   const selectionKey = JSON.stringify([[...gear].sort(), [...muscles].sort(), mobility, advanced]);
 
   useEffect(() => {
-    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray(), favorites.toCollection().primaryKeys()])
-      .then(([saved, logged, starred]) => { setPlan(saved[0]); setSessions(logged); setFavoriteSlugs(starred); })
+    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray(), favorites.toCollection().primaryKeys(), importedExercises.toArray()])
+      .then(([saved, logged, starred, library]) => { setPlan(saved[0]); setSessions(logged); setFavoriteSlugs(starred); setImported(library); })
       .catch(() => setNotice('无法读取本机训练数据。请检查浏览器的存储权限。'))
       .finally(() => setReady(true));
     const syncConnection = () => setOnline(navigator.onLine);
@@ -161,6 +169,23 @@ function App() {
     });
   }
 
+  async function importCatalog(file: File) {
+    setImporting(true);
+    setImportStatus('');
+    try {
+      const { importWorkoutCool } = await import('./importWorkoutCool');
+      const entries = importWorkoutCool(await file.text());
+      setImported(await saveImportedExercises(entries));
+      setDraftKey('');
+      setResultLimit(48);
+      setImportStatus(`已导入 ${entries.length} 个动作。动作数据保存在当前浏览器。`);
+    } catch (error) {
+      setImportStatus(error instanceof Error ? error.message : '导入失败，请检查文件和浏览器存储权限。');
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function toggleFavorite(slug: string) {
     if (busy) return;
     await write(async () => {
@@ -226,8 +251,8 @@ function App() {
       const cache = await caches.open(`exercise-videos-v1:${scope}`);
       let saved = 0;
       const failed: string[] = [];
-      for (let start = 0; start < catalog.length; start += 4) {
-        await Promise.all(catalog.slice(start, start + 4).map(async item => {
+      for (let start = 0; start < builtInCatalog.length; start += 4) {
+        await Promise.all(builtInCatalog.slice(start, start + 4).map(async item => {
           try {
             const url = mediaUrl(item.slug);
             if (!(await cache.match(url))) await cache.add(url);
@@ -236,7 +261,7 @@ function App() {
             failed.push(item.slug);
           }
         }));
-        setOfflineStatus(`已保存 ${saved} / ${catalog.length} 个视频`);
+        setOfflineStatus(`已保存 ${saved} / ${builtInCatalog.length} 个视频`);
       }
       setOfflineStatus(failed.length ? `已保存 ${saved} 个，${failed.length} 个未完成。联网后可再次下载。` : `全部 ${saved} 个动作视频已保存到当前浏览器。`);
     } catch {
@@ -307,7 +332,7 @@ function App() {
                   <h2>{targets[plan.target] ?? '自选训练'}</h2>
                   <button className="secondary" onClick={() => navigate('动作库')} disabled={pain}>添加动作</button>
                 </div>
-                <WorkoutSession key={plan.id} plan={plan} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
+                <WorkoutSession key={plan.id} plan={plan} exerciseBySlug={exerciseBySlug} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
                 <div className="builder-actions">
                   <button className="secondary" onClick={() => { const stamp = Date.now(); setNow(stamp); setRestEnds(stamp + restLength * 1000); }}>{rest ? `休息 ${rest} 秒` : '休息 60 秒'}</button>
                   <button className="primary start-button" onClick={() => void closePlan(true)} disabled={!doneSets || busy}>完成训练</button>
@@ -318,7 +343,7 @@ function App() {
                 <StepperHeader step={step} onStep={goToStep} />
                 {step === 0 && <div className="builder-body">
                   <h1 className="visually-hidden">选择器械</h1>
-                  <EquipmentCards gear={gear} onToggle={id => setGear(current => current.includes(id)
+                  <EquipmentCards gear={gear} extraGear={extraGear} onToggle={id => setGear(current => current.includes(id)
                     ? current.filter(item => item !== id) : [...current, id])} />
                   <div className="builder-options">
                     <label className="check"><input type="checkbox" checked={advanced}
@@ -352,7 +377,7 @@ function App() {
                 </div>}
                 {step === 2 && <div className="builder-body">
                   <h1 className="visually-hidden">编辑训练动作</h1>
-                  <PlanEditor lines={draft} candidates={available} favorites={favoriteSlugs} onChange={setDraft} onDetail={setDetail} />
+                  <PlanEditor lines={draft} candidates={available} exerciseBySlug={exerciseBySlug} favorites={favoriteSlugs} onChange={setDraft} onDetail={setDetail} />
                   {draft.length === 0 && <p className="match-summary">请选择可用动作，或返回调整器械和肌群。</p>}
                   {unmatched.length > 0 && <p className="match-summary">无匹配动作：{unmatched.map(muscle => muscleNames[muscle]).join('、')}</p>}
                 </div>}
@@ -372,21 +397,34 @@ function App() {
           <>
             <h1>动作库</h1>
             <p className="lead">搜索动作，查看视频和动作要点。</p>
+            <details className="catalog-import">
+              <summary>导入 Workout.cool 动作库{imported.length > 0 ? `（本机 ${imported.length} 个）` : ''}</summary>
+              <p>选择你有权使用的 Workout.cool 格式 CSV。导入在当前浏览器完成。文件内的视频链接可联网打开。</p>
+              <label>选择 CSV <input type="file" aria-label="选择 Workout.cool CSV" accept=".csv,text/csv" disabled={!ready || importing}
+                onChange={event => {
+                  const file = event.target.files?.[0];
+                  if (file) void importCatalog(file);
+                  event.target.value = '';
+                }} /></label>
+              {importing && <p role="status">正在导入…</p>}
+              {importStatus && <p role="status">{importStatus}</p>}
+            </details>
             <div className="filters">
-              <input type="search" aria-label="搜索动作" placeholder="搜索动作名称" value={query} onChange={event => setQuery(event.target.value)} />
-              <select aria-label="筛选部位" value={filterRegion} onChange={event => setFilterRegion(event.target.value)}><option value="all">全部部位</option>{Object.entries(regions).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-              <select aria-label="筛选器械" value={filterGear} onChange={event => setFilterGear(event.target.value)}><option value="all">全部器械</option>{Object.entries(equipment).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+              <input type="search" aria-label="搜索动作" placeholder="搜索动作名称" value={query} onChange={event => { setQuery(event.target.value); setResultLimit(48); }} />
+              <select aria-label="筛选部位" value={filterRegion} onChange={event => { setFilterRegion(event.target.value); setResultLimit(48); }}><option value="all">全部部位</option>{Object.entries(regions).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+              <select aria-label="筛选器械" value={filterGear} onChange={event => { setFilterGear(event.target.value); setResultLimit(48); }}><option value="all">全部器械</option>{availableGear.map(id => <option key={id} value={id}>{equipmentName(id)}</option>)}</select>
             </div>
             <div className="catalog-bar"><div><span>{results.length} 个动作</span>
-              <label className="check"><input type="checkbox" checked={onlyFavorites} onChange={event => setOnlyFavorites(event.target.checked)} />只看收藏</label></div><button className="secondary" disabled={!online || downloading} onClick={() => void storeVideos()}>{downloading ? '正在保存…' : `下载离线视频 · ${videoSize} MB`}</button></div>
+              <label className="check"><input type="checkbox" checked={onlyFavorites} onChange={event => { setOnlyFavorites(event.target.checked); setResultLimit(48); }} />只看收藏</label></div><button className="secondary" disabled={!online || downloading} onClick={() => void storeVideos()}>{downloading ? '正在保存…' : `下载离线视频 · ${videoSize} MB`}</button></div>
             {offlineStatus && <p className="notice" role="status">{offlineStatus}</p>}
-            {results.length ? <ul className="results">{results.map(item => <li key={item.slug}>
+            {results.length ? <ul className="results">{results.slice(0, resultLimit).map(item => <li key={item.slug}>
               <button onClick={() => setDetail(item)}>
-                <span className="play-icon" aria-hidden="true">▶</span>
-                <span><strong>{item.title}</strong><small>{item.equipment.map(tool => equipment[tool] ?? tool).join('、')} · {levels[item.level]}</small></span>
+                <span className="play-icon" aria-hidden="true">{item.video || item.videoUrl ? '▶' : '≡'}</span>
+                <span><strong>{item.title}</strong><small>{item.equipment.map(equipmentName).join('、') || '未标注器械'} · {levels[item.level]}</small></span>
                 <span className="region">{regions[item.region]}</span>
               </button>
             </li>)}</ul> : <p>没有匹配的动作。</p>}
+            {resultLimit < results.length && <button className="secondary result-more" onClick={() => setResultLimit(limit => limit + 48)}>显示更多动作</button>}
           </>
         )}
 
@@ -439,12 +477,13 @@ function App() {
         {detail && <>
           <div className="dialog-header"><div><p>{regions[detail.region]} · {levels[detail.level]}</p><h2>{detail.title}</h2></div>
             <button className="secondary" aria-label="关闭动作详情" autoFocus onClick={() => dialog.current?.close()}>关闭</button></div>
-          <video key={detail.slug} controls playsInline loop muted preload="metadata" src={mediaUrl(detail.slug)} onError={() => setNotice('视频暂时无法播放。离线前请先下载动作视频。')} />
+          {detail.video && <video key={detail.slug} controls playsInline loop muted preload="metadata" src={mediaUrl(detail.slug)} onError={() => setNotice('视频暂时无法播放。离线前请先下载动作视频。')} />}
           <div className="dialog-body">
-            <div className="detail-toolbar"><p>{detail.equipment.map(tool => equipment[tool] ?? tool).join('、')}</p>
+            <div className="detail-toolbar"><p>{detail.equipment.map(equipmentName).join('、') || '未标注器械'}</p>
               <button className="secondary" aria-pressed={favoriteSlugs.includes(detail.slug)} disabled={!ready || busy}
                 onClick={() => void toggleFavorite(detail.slug)}>{favoriteSlugs.includes(detail.slug) ? '已收藏' : '收藏动作'}</button></div>
-            <h3>动作要点（英文原版）</h3><ul>{detail.cues.map(cue => <li key={cue}>{cue}</li>)}</ul>
+            {detail.videoUrl && <p><a href={detail.videoUrl} target="_blank" rel="noopener noreferrer">联网观看动作示范</a></p>}
+            {detail.cues.length > 0 && <><h3>动作要点</h3><ul>{detail.cues.map((cue, index) => <li key={index}>{cue}</li>)}</ul></>}
             {notice && <p role="status">{notice}</p>}
             {(tab !== '训练' || plan) && <button className="primary" disabled={!ready || busy || pain || plan?.lines.some(line => line.slug === detail.slug)} onClick={() => void addExercise(detail)}>
               {plan?.lines.some(line => line.slug === detail.slug) ? '已在本次训练' : '加入本次训练'}
