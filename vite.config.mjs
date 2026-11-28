@@ -8,7 +8,7 @@ export default defineConfig({
     srcDir: 'src',
     filename: 'sw.ts',
     injectManifest: {
-      globPatterns: ['**/*.{js,css,html,webmanifest,png,txt}'],
+      globPatterns: ['**/*.{js,css,html,webmanifest,png,txt,csv}'],
       globIgnores: ['assets/coach-*', 'assets/index-*.js.map'],
     },
     manifest: {
