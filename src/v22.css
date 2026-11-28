@@ -86,3 +86,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-o
 .pose-overlay{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:12px;color:white;background:#12171fcc;gap:10px}
 .pose-overlay strong{font-size:48px;font-variant-numeric:tabular-nums;line-height:1}
 .pose-overlay span{font-size:13px}
+
+.onboarding .daily-row h1{margin:0;flex:1}
+.onboarding .gear-pills{display:flex;flex-wrap:wrap;gap:8px}
+.gear-pills button{min-height:44px;padding:7px 12px;background:var(--field);border:1px solid var(--rule);border-radius:8px;color:var(--ink)}
+.gear-pills button[aria-pressed=true]{background:var(--light-blue);color:var(--blue);border-color:var(--blue)}
+.onboard-day{padding:12px 0;border-bottom:1px solid var(--rule)}
+.onboard-day .daily-row>span{white-space:normal;color:var(--ink);flex:1}
+.onboarding form label.check{display:flex;align-items:center;gap:8px;color:var(--ink)}

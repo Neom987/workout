@@ -40,8 +40,8 @@ export function finishPlan(plan: Plan) {
 export const cycles = db.table('cycles') as Table<CyclePlan, string>;
 export const cycleVersions = db.table('cycleVersions') as Table<CyclePlan & { key: string; cycleId: string }, string>;
 export const profiles = db.table('profiles') as Table<Profile, string>;
-export async function saveCycle(input: CyclePlan) {
-  return db.transaction('rw', cycles, cycleVersions, async () => {
+export async function saveCycle(input: CyclePlan, profile?: Profile) {
+  return db.transaction('rw', cycles, cycleVersions, profiles, async () => {
     const old = await cycles.get(input.id);
     const next = { ...input, version: (old?.version ?? 0) + 1, updatedAt: Date.now() };
     if (next.active) {
@@ -49,6 +49,7 @@ export async function saveCycle(input: CyclePlan) {
       for (const other of others) if (other.id !== next.id && other.active) await cycles.put({ ...other, active: false });
     }
     await cycles.put(next);
+    if (profile) await profiles.put(profile);
     await cycleVersions.put({ ...structuredClone(next), key: next.id + ':' + next.version, cycleId: next.id });
     return next;
   });
