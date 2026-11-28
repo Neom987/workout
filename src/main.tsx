@@ -11,6 +11,7 @@ import { CyclePlanner, ProfileEditor, dateKey, taskFor, freshLines } from './Cyc
 import { suggest, applySuggestion, undoSuggestion, cycleSuggestions, type Suggestion } from './trainingDecision';
 import './style.css';
 import './v22.css';
+import { PoseLab } from './PoseLab';
 
 type Tab = '训练' | '计划' | '动作库' | '我的';
 const tabs: Tab[] = ['训练', '计划', '动作库', '我的'];
@@ -32,6 +33,7 @@ function App() {
   const [builderOpen,setBuilderOpen] = useState(false);
   const [libraryMuscles,setLibraryMuscles] = useState<Muscle[]>([]);
   const [coachOpen,setCoachOpen] = useState(false);
+  const [poseOpen,setPoseOpen] = useState(false);
   const activeCycle=cyclePlans.find(p=>p.active);
   const dailyTask=taskFor(activeCycle,day);
   
@@ -132,6 +134,7 @@ function App() {
   }, [detail]);
 
   function navigate(next: Tab) {
+    setPoseOpen(false);
     setTab(next);
     setNotice('');
     window.scrollTo(0, 0);
@@ -298,6 +301,7 @@ function App() {
         await plans.delete(plan.id);
       }
       setPlan(undefined);
+      setPoseOpen(false);
       setRestEnds(0);
       setPain(false); if (keep) navigate('我的');
     });
@@ -400,6 +404,8 @@ function App() {
                 {rest>0&&<section className="rest-panel"><p>组间休息</p><strong>{String(Math.floor(rest/60)).padStart(2,'0')}:{String(rest%60).padStart(2,'0')}</strong><div className="action-row"><button className="secondary" onClick={()=>void setRest(Math.max(0,rest-15))}>−15 秒</button><button className="secondary" onClick={()=>void setRest(rest+15)}>+15 秒</button></div></section>}
                 {recommendations.length>0&&<section className="daily-panel"><h2>训练调整建议</h2>{recommendations.map(s=><div className="suggestion" key={s.slug+':'+s.setIndex}><strong>{exerciseBySlug.get(s.slug)?.title??s.slug} · 第{s.setIndex+1}组</strong><p>目标次数 {s.before} → {s.after}</p><small>{s.reason}</small><div className="action-row"><button className="primary" disabled={busy} onClick={()=>void decide(s,true)}>接受</button><button className="secondary" disabled={busy} onClick={()=>void decide(s,false)}>保留原计划</button></div></div>)}</section>}
                 {plan.adjustments?.filter(a=>a.status==='accepted').map(a=><div className="daily-row" key={a.id}><small>第{a.setIndex+1}组：{a.before} → {a.after}</small><button className="secondary" disabled={busy||pain||Boolean(plan.lines.find(l=>l.slug===a.slug)?.entries?.[a.setIndex]?.done)} onClick={()=>void undo(a.id)}>撤销调整</button></div>)}
+                {!pain&&<button className="secondary wide" disabled={busy} onClick={()=>setPoseOpen(v=>!v)}>{poseOpen?'关闭识别实验':'实时识别 · 实验'}</button>}
+                {poseOpen&&!pain&&<PoseLab onClose={()=>setPoseOpen(false)}/>}
                 <WorkoutSession key={plan.id} plan={plan} history={sessions} exerciseBySlug={exerciseBySlug} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
                 <div className="builder-actions">
                   <button className="secondary" onClick={() => void setRest(rest?0:restLength)}>{rest ? `跳过休息 ${rest} 秒` : '休息 60 秒'}</button>
