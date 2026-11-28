@@ -1,4 +1,5 @@
-import { parse } from 'papaparse';
+import Papa from 'papaparse';
+const { parse } = Papa;
 import type { Exercise } from './catalog';
 
 const muscleIds: ReadonlyMap<string, string> = new Map(Object.entries({
@@ -22,6 +23,7 @@ const knownMuscles = new Set(muscleIds.values());
 const supportedLevels = new Set(['beginner', 'intermediate', 'advanced']);
 
 function cleanInstructions(markup: string) {
+  if (!markup) return [];
   // Template content stays inert and is never attached to the document.
   const template = document.createElement('template');
   template.innerHTML = markup.replace(/<\/(?:p|li|div)>|<br\s*\/?>/gi, '$&\n');
