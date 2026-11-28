@@ -10,6 +10,7 @@ import { cycles, profiles, saveCycle, exportBackup, type CyclePlan, type Profile
 import { CyclePlanner, ProfileEditor, dateKey, taskFor, freshLines } from './CyclePlanner';
 import { suggest, applySuggestion, undoSuggestion, cycleSuggestions, type Suggestion } from './trainingDecision';
 import './style.css';
+import './v22.css';
 
 type Tab = '训练' | '计划' | '动作库' | '我的';
 const tabs: Tab[] = ['训练', '计划', '动作库', '我的'];
@@ -38,6 +39,7 @@ function App() {
   const longSuggestions=activeCycle?cycleSuggestions(activeCycle,sessions):[];
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const writing=useRef(false);
   const [notice, setNotice] = useState('');
   const [step, setStep] = useState(0);
   const [muscles, setMuscles] = useState<Muscle[]>([]);
@@ -78,7 +80,7 @@ function App() {
   const doneSets = plan?.lines.reduce((sum, line) => sum + line.completed, 0) ?? 0;
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const aiOutput = aiAnswer?.plan === plan ? aiAnswer?.text : undefined;
-  const nextLine = plan?.lines.find(line => line.completed < line.sets);
+  const nextLine = plan?.lines.find(line => setEntries(line).some(e=>!e.done&&!e.skipped));
   const catalog = useMemo<Exercise[]>(() => [...builtInCatalog, ...imported], [imported]);
   const exerciseBySlug = useMemo(() => new Map(catalog.map(item => [item.slug, item])), [catalog]);
   const extraGear = useMemo(() => [...new Set(imported.flatMap(item => item.equipment))].filter(id => !Object.hasOwn(equipment, id)), [imported]);
@@ -136,6 +138,8 @@ function App() {
   }
 
   async function write(operation: () => Promise<void>) {
+    if(writing.current)return;
+    writing.current=true;
     setBusy(true);
     setNotice('');
     try {
@@ -143,6 +147,7 @@ function App() {
     } catch {
       setNotice('保存失败。请检查浏览器的存储空间后重试。');
     } finally {
+      writing.current=false;
       setBusy(false);
     }
   }
@@ -186,8 +191,11 @@ function App() {
   }
 
   async function saveCyclePlan(input:CyclePlan) {
+    if(writing.current)return false;
+    writing.current=true;setBusy(true);
     try { await saveCycle(input); setCyclePlans(await cycles.toArray()); setNotice('计划已保存。'); return true; }
     catch {setNotice('计划保存失败。');return false;}
+    finally{writing.current=false;setBusy(false);}
   }
   async function saveProfile(input:Profile) {
     await write(async()=>{await profiles.put(input);setProfile(input);setNotice('档案已保存。');});
@@ -234,7 +242,8 @@ function App() {
     if (pain || busy) return;
     if (plan?.lines.some(line => line.slug === item.slug)) return;
     const line = newLine(item);
-    const next = plan ? { ...plan, lines: [...plan.lines, line] } : { id: crypto.randomUUID(), target: 'custom', lines: [line], startedAt: Date.now() };
+    const prepared=freshLines([line])[0];
+    const next:Plan = plan ? { ...plan, lines: [...plan.lines, prepared] } : { id: crypto.randomUUID(), target: 'custom', lines: [prepared], originalLines:structuredClone([prepared]), startedAt: Date.now() };
     await write(async () => {
       await plans.put(next);
       setPlan(next);
@@ -249,6 +258,7 @@ function App() {
     const prior=plan.lines.find(line=>line.slug===updated.slug);
     const deadline=updated.completed>(prior?.completed??0)?Date.now()+restLength*1000:restEnds;
     const painful=updated.entries?.some(e=>e.feedback==='pain')??false;
+    if(painful){setPain(true);setAiAnswer(undefined);}
     const next = { ...plan, pain:plan.pain||painful, restEnds:deadline, lines: plan.lines.map(line => line.slug === updated.slug ? updated : line) };
     await write(async () => {
       await plans.put(next);
@@ -457,7 +467,7 @@ function App() {
           </>
         )}
 
-        {tab === '计划' && <CyclePlanner items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={busy} seed={sessions[0]?.lines}/>}
+        {tab === '计划' && <CyclePlanner onDetail={setDetail} items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={busy} seed={sessions[0]?.lines}/>}
         {tab === '动作库' && (
           <>
             <h1>动作库</h1>
