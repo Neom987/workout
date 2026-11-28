@@ -47,8 +47,10 @@ export function importWorkoutCool(csv: string): Exercise[] {
     header: true, skipEmptyLines: 'greedy', delimiter: ',', transformHeader: header => header.trim().toLowerCase(),
   });
   const headers = meta.fields ?? [];
-  if (!['id', 'name', 'attribute_name', 'attribute_value'].every(header => headers.includes(header))) {
-    throw new Error('请选择 Workout.cool 格式的 CSV 文件。文件需要有 id、name、attribute_name 和 attribute_value 列。');
+  const long = ['attribute_name','attribute_value'].every(h=>headers.includes(h));
+  const wide = ['primary_muscles','equipment','type'].every(h=>headers.includes(h));
+  if (!headers.includes('id') || !headers.includes('name') || (!long && !wide)) {
+    throw new Error('请选择 Workout.cool 的原始属性行 CSV 或动作汇总 CSV。');
   }
   if (errors.length) throw new Error(`CSV 格式有误（第 ${(errors[0].row ?? 0) + 2} 行附近）。请检查引号和列数。`);
   if (!data.length) throw new Error('CSV 没有动作数据。');
@@ -64,13 +66,9 @@ export function importWorkoutCool(csv: string): Exercise[] {
       entry = { fields: row, attributes: new Map() };
       byId.set(id, entry);
     }
-    const key = row.attribute_name.trim().toUpperCase();
-    const value = row.attribute_value.trim().toUpperCase();
-    if (key && value) {
-      const values = entry.attributes.get(key) ?? new Set<string>();
-      values.add(value);
-      entry.attributes.set(key, values);
-    }
+    const add=(key:string,value:string)=>{if(!key||!value)return;const values=entry!.attributes.get(key)??new Set<string>();values.add(value);entry!.attributes.set(key,values);};
+    if(long)add((row.attribute_name??'').trim().toUpperCase(),(row.attribute_value??'').trim().toUpperCase());
+    if(wide)for(const [column,key] of [['primary_muscles','PRIMARY_MUSCLE'],['secondary_muscles','SECONDARY_MUSCLE'],['equipment','EQUIPMENT'],['type','TYPE'],['mechanics_type','MECHANICS_TYPE']])for(const v of (row[column]??'').split(/[;|]/))add(key,v.trim().toUpperCase());
   });
   return Array.from(byId, ([id, { fields, attributes }]) => {
     const muscles = [...new Set(Array.from(attributes.get('PRIMARY_MUSCLE') ?? [], key => muscleIds.get(key) ?? key))];
