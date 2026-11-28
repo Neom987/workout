@@ -8,6 +8,7 @@ import { EquipmentCards, muscleLabel, newLine, PlanEditor, StepperHeader } from 
 import { setEntries, WorkoutSession } from './WorkoutSession';
 import { cycles, profiles, saveCycle, exportBackup, type CyclePlan, type Profile } from './database';
 import { CyclePlanner, ProfileEditor, dateKey, taskFor, freshLines } from './CyclePlanner';
+import { suggest, applySuggestion, undoSuggestion, cycleSuggestions, type Suggestion } from './trainingDecision';
 import './style.css';
 
 type Tab = '训练' | '计划' | '动作库' | '我的';
@@ -32,7 +33,9 @@ function App() {
   const [coachOpen,setCoachOpen] = useState(false);
   const activeCycle=cyclePlans.find(p=>p.active);
   const dailyTask=taskFor(activeCycle,day);
+  
   const [sessions, setSessions] = useState<Session[]>([]);
+  const longSuggestions=activeCycle?cycleSuggestions(activeCycle,sessions):[];
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -44,6 +47,7 @@ function App() {
   const [draftKey, setDraftKey] = useState('');
   const [advanced, setAdvanced] = useState(false);
   const [pain, setPain] = useState(false);
+  const recommendations=plan&&!pain?suggest(plan,'session'):[];
   const [restEnds, setRestEnds] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [query, setQuery] = useState('');
@@ -244,13 +248,29 @@ function App() {
     if (!plan || pain || busy) return;
     const prior=plan.lines.find(line=>line.slug===updated.slug);
     const deadline=updated.completed>(prior?.completed??0)?Date.now()+restLength*1000:restEnds;
-    const next = { ...plan, restEnds:deadline, lines: plan.lines.map(line => line.slug === updated.slug ? updated : line) };
+    const painful=updated.entries?.some(e=>e.feedback==='pain')??false;
+    const next = { ...plan, pain:plan.pain||painful, restEnds:deadline, lines: plan.lines.map(line => line.slug === updated.slug ? updated : line) };
     await write(async () => {
       await plans.put(next);
-      setPlan(next); setRestEnds(deadline);
+      setPlan(next); setRestEnds(deadline); if(painful)setPain(true);
     });
   }
 
+  async function markPain(value:boolean) {
+    if(busy)return;
+    if(!plan){setPain(value);return;}
+    if(!value && plan.lines.some(l=>l.entries?.some(e=>e.feedback==='pain'))){setNotice('本次已记录疼痛，请保存结束训练，不继续相关动作。');return;}
+    await write(async()=>{const next={...plan,pain:value};await plans.put(next);setPlan(next);setPain(value);setAiAnswer(undefined);});
+  }
+  async function decide(s:Suggestion,accept:boolean) {
+    if(!plan||busy||pain)return;
+    const next=applySuggestion(plan,s,accept);if(next===plan)return;
+    await write(async()=>{await plans.put(next);setPlan(next);});
+  }
+  async function undo(id:string) {
+    if(!plan||busy||pain)return;const next=undoSuggestion(plan,id);if(next===plan)return;
+    await write(async()=>{await plans.put(next);setPlan(next);});
+  }
   async function setRest(seconds:number) {
     if(!plan||busy)return;
     const stamp=Date.now(),deadline=seconds>0?stamp+seconds*1000:0;
@@ -269,7 +289,7 @@ function App() {
       }
       setPlan(undefined);
       setRestEnds(0);
-      if (keep) navigate('我的');
+      setPain(false); if (keep) navigate('我的');
     });
   }
 
@@ -359,7 +379,7 @@ function App() {
                 <div><span>训练总重量</span><strong>{volume.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} <small>kg</small></strong></div>
               </div>
             </section>}
-            <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => { setPain(event.target.checked); setAiAnswer(undefined); }} />我现在有疼痛或不适</label>
+            <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => void markPain(event.target.checked)} />我现在有疼痛或不适</label>
             {pain && <p className="notice">已暂停训练建议和组数记录。如果腰痛伴随会阴麻木、大小便控制变化或双腿无力，请立即到急诊就医。<a href="https://www.nhs.uk/conditions/back-pain/">查看 NHS 腰痛指引</a></p>}
             {!ready ? <p>正在读取本机记录…</p> : plan ? (
               <section className="session-workout">
@@ -368,6 +388,8 @@ function App() {
                   <button className="secondary" onClick={() => navigate('动作库')} disabled={pain}>添加动作</button>
                 </div>
                 {rest>0&&<section className="rest-panel"><p>组间休息</p><strong>{String(Math.floor(rest/60)).padStart(2,'0')}:{String(rest%60).padStart(2,'0')}</strong><div className="action-row"><button className="secondary" onClick={()=>void setRest(Math.max(0,rest-15))}>−15 秒</button><button className="secondary" onClick={()=>void setRest(rest+15)}>+15 秒</button></div></section>}
+                {recommendations.length>0&&<section className="daily-panel"><h2>训练调整建议</h2>{recommendations.map(s=><div className="suggestion" key={s.slug+':'+s.setIndex}><strong>{exerciseBySlug.get(s.slug)?.title??s.slug} · 第{s.setIndex+1}组</strong><p>目标次数 {s.before} → {s.after}</p><small>{s.reason}</small><div className="action-row"><button className="primary" disabled={busy} onClick={()=>void decide(s,true)}>接受</button><button className="secondary" disabled={busy} onClick={()=>void decide(s,false)}>保留原计划</button></div></div>)}</section>}
+                {plan.adjustments?.filter(a=>a.status==='accepted').map(a=><div className="daily-row" key={a.id}><small>第{a.setIndex+1}组：{a.before} → {a.after}</small><button className="secondary" disabled={busy||pain||Boolean(plan.lines.find(l=>l.slug===a.slug)?.entries?.[a.setIndex]?.done)} onClick={()=>void undo(a.id)}>撤销调整</button></div>)}
                 <WorkoutSession key={plan.id} plan={plan} history={sessions} exerciseBySlug={exerciseBySlug} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
                 <div className="builder-actions">
                   <button className="secondary" onClick={() => void setRest(rest?0:restLength)}>{rest ? `跳过休息 ${rest} 秒` : '休息 60 秒'}</button>
@@ -476,7 +498,7 @@ function App() {
           <>
             <h1>个人教练</h1>
             <p className="lead">查看这次练什么、还剩多少组。</p>
-            <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => { setPain(event.target.checked); setAiAnswer(undefined); }} />我现在有疼痛或不适</label>
+            <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => void markPain(event.target.checked)} />我现在有疼痛或不适</label>
             <section className="sheet">
               <div className="sheet-header"><h2>计划解读</h2></div>
               <div className="form-body">
@@ -503,6 +525,7 @@ function App() {
             {plan&&<div className="action-row"><button className="primary" onClick={()=>navigate('训练')}>继续训练</button><button className="secondary" onClick={()=>void closePlan(false)}>放弃会话</button></div>}
             <ProfileEditor key={profile?.id??'empty'} value={profile} save={saveProfile}/>
             <div className="action-row"><button className="secondary" onClick={()=>void backup()}>导出备份</button><button className="secondary" onClick={()=>setCoachOpen(v=>!v)}>{coachOpen?'收起 AI 解读':'AI 解读'}</button></div>
+            {activeCycle&&longSuggestions.length>0&&<section className="daily-panel"><h2>长期调整建议</h2>{longSuggestions.map(s=><div className="suggestion" key={s.weekday+':'+s.slug}><strong>{exerciseBySlug.get(s.slug)?.title??s.slug}：{s.before} → {s.after} 次</strong><p>{s.reason}</p><button className="secondary" disabled={busy||Boolean(plan)||pain} onClick={()=>{if(confirm('确认仅修改未来训练计划？'))void saveCyclePlan({...activeCycle,days:activeCycle.days.map(d=>d.weekday!==s.weekday?d:{...d,lines:d.lines.map(l=>l.slug!==s.slug?l:{...l,reps:s.after+' 次',entries:Array.from({length:l.sets},(_,i)=>({...l.entries?.[i],done:false,targetReps:s.after}))})})});}}>接受并保存新版本</button></div>)}</section>}
             <h2>训练记录</h2>
             <p className="lead">完成的训练保存在这台设备。</p>
             <div className="record-summary">
