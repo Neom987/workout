@@ -6,10 +6,12 @@ import { favorites, finishPlan, history, importedExercises, plans, saveImportedE
 import { MuscleMap, muscleNames, type Muscle } from './MuscleMap';
 import { EquipmentCards, muscleLabel, newLine, PlanEditor, StepperHeader } from './PlanEditor';
 import { setEntries, WorkoutSession } from './WorkoutSession';
+import { cycles, profiles, saveCycle, exportBackup, type CyclePlan, type Profile } from './database';
+import { CyclePlanner, ProfileEditor, dateKey, taskFor, freshLines } from './CyclePlanner';
 import './style.css';
 
-type Tab = '训练' | '动作库' | '教练' | '记录';
-const tabs: Tab[] = ['训练', '动作库', '教练', '记录'];
+type Tab = '训练' | '计划' | '动作库' | '我的';
+const tabs: Tab[] = ['训练', '计划', '动作库', '我的'];
 const targets: Record<string, string> = { all: '混合训练', muscles: '目标肌群训练', ...regions };
 const formatDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const videoSize = (builtInCatalog.reduce((total, item) => total + item.video.bytes, 0) / 1024 ** 2).toFixed(1);
@@ -22,6 +24,14 @@ const updateWorker = registerSW({
 function App() {
   const [tab, setTab] = useState<Tab>('训练');
   const [plan, setPlan] = useState<Plan>();
+  const [cyclePlans,setCyclePlans] = useState<CyclePlan[]>([]);
+  const [profile,setProfile] = useState<Profile>();
+  const [day,setDay] = useState(dateKey());
+  const [builderOpen,setBuilderOpen] = useState(false);
+  const [libraryMuscles,setLibraryMuscles] = useState<Muscle[]>([]);
+  const [coachOpen,setCoachOpen] = useState(false);
+  const activeCycle=cyclePlans.find(p=>p.active);
+  const dailyTask=taskFor(activeCycle,day);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -73,7 +83,8 @@ function App() {
     (filterRegion === 'all' || item.region === filterRegion)
     && (filterGear === 'all' || item.equipment.includes(filterGear))
     && (!onlyFavorites || favoriteSlugs.includes(item.slug))
-    && exerciseMatches(item, normalizedQuery),
+    && exerciseMatches(item, normalizedQuery)
+    && (!libraryMuscles.length || exerciseMuscles(item).some(id=>libraryMuscles.some(m=>muscleNames[m]===muscleLabel(id)))),
   );
 
   const available = availableExercises(catalog, gear, advanced);
@@ -84,8 +95,8 @@ function App() {
   const selectionKey = JSON.stringify([[...gear].sort(), [...muscles].sort(), mobility, advanced]);
 
   useEffect(() => {
-    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray(), favorites.toCollection().primaryKeys(), importedExercises.toArray()])
-      .then(([saved, logged, starred, library]) => { setPlan(saved[0]); setSessions(logged); setFavoriteSlugs(starred); setImported(library); })
+    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray(), favorites.toCollection().primaryKeys(), importedExercises.toArray(), cycles.toArray(), profiles.get('local')])
+      .then(([saved, logged, starred, library, cycleList, person]) => { setPlan(saved[0]); setRestEnds(saved[0]?.restEnds??0); setPain(saved[0]?.pain??false); setSessions(logged); setFavoriteSlugs(starred); setImported(library); setCyclePlans(cycleList); setProfile(person); })
       .catch(() => setNotice('无法读取本机训练数据。请检查浏览器的存储权限。'))
       .finally(() => setReady(true));
     const syncConnection = () => setOnline(navigator.onLine);
@@ -156,19 +167,35 @@ function App() {
       ? current.filter(item => item !== muscle) : [...current, muscle]);
   }
 
-  async function generate(source?: Session) {
-    const lines = source ? source.lines.map(({ slug, reps, sets }) => ({ slug, reps, sets, completed: 0 })) : draft;
+  async function generate(source?: Session, scheduled=false) {
+    const lines = freshLines(scheduled ? dailyTask?.lines??[] : source ? source.lines : draft);
     if (plan || pain || busy || !lines.length) return;
-    const next = { id: crypto.randomUUID(), target: source?.target ?? target, lines, startedAt: Date.now() };
+    const next: Plan = { id: crypto.randomUUID(), target: scheduled ? dailyTask?.title??'今日训练' : source?.target ?? target, lines, originalLines: structuredClone(lines), startedAt: Date.now(), ...(scheduled&&activeCycle ? {cycleId:activeCycle.id,cycleVersion:activeCycle.version,dayKey:day}: {}) };
     await write(async () => {
       await plans.put(next);
       setPlan(next);
       setDraftKey('');
+      setBuilderOpen(false);
       goToStep(0);
       navigate('训练');
     });
   }
 
+  async function saveCyclePlan(input:CyclePlan) {
+    try { await saveCycle(input); setCyclePlans(await cycles.toArray()); setNotice('计划已保存。'); return true; }
+    catch {setNotice('计划保存失败。');return false;}
+  }
+  async function saveProfile(input:Profile) {
+    await write(async()=>{await profiles.put(input);setProfile(input);setNotice('档案已保存。');});
+  }
+  function downloadFile(name:string,content:string,mime:string) {
+    const url=URL.createObjectURL(new Blob([content],{type:mime}));
+    const anchor=document.createElement('a');anchor.href=url;anchor.download=name;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  async function backup() {
+    try { downloadFile('workout-backup.json',JSON.stringify(await exportBackup(),null,2),'application/json'); }
+    catch {setNotice('备份失败。');}
+  }
   async function importCatalog(file: File) {
     setImporting(true);
     setImportStatus('');
@@ -215,11 +242,19 @@ function App() {
 
   async function updateLine(updated: Line) {
     if (!plan || pain || busy) return;
-    const next = { ...plan, lines: plan.lines.map(line => line.slug === updated.slug ? updated : line) };
+    const prior=plan.lines.find(line=>line.slug===updated.slug);
+    const deadline=updated.completed>(prior?.completed??0)?Date.now()+restLength*1000:restEnds;
+    const next = { ...plan, restEnds:deadline, lines: plan.lines.map(line => line.slug === updated.slug ? updated : line) };
     await write(async () => {
       await plans.put(next);
-      setPlan(next);
+      setPlan(next); setRestEnds(deadline);
     });
+  }
+
+  async function setRest(seconds:number) {
+    if(!plan||busy)return;
+    const stamp=Date.now(),deadline=seconds>0?stamp+seconds*1000:0;
+    await write(async()=>{const next={...plan,restEnds:deadline};await plans.put(next);setPlan(next);setNow(stamp);setRestEnds(deadline);});
   }
 
   async function closePlan(keep: boolean) {
@@ -234,7 +269,7 @@ function App() {
       }
       setPlan(undefined);
       setRestEnds(0);
-      if (keep) navigate('记录');
+      if (keep) navigate('我的');
     });
   }
 
@@ -297,10 +332,10 @@ function App() {
 
   return (
     <>
-      <header className="top">
+      <header className="top" data-session={Boolean(plan && tab==='训练')}>
         <div className="top-inner">
           <button className="brand" onClick={() => navigate('训练')}><span className="brand-icon" aria-hidden="true">☷</span>练习册</button>
-          <nav aria-label="主导航">
+          <nav aria-label="主导航" hidden={Boolean(plan && tab==='训练')}>
             {tabs.map(item => <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => navigate(item)}>{item}</button>)}
           </nav>
           <span className="status"><span className={online ? 'dot' : 'dot off'} />{online ? '已联网' : '离线'}</span>
@@ -316,7 +351,7 @@ function App() {
               <div className="session-dashboard-header">
                 <h1>训练进行中</h1>
                 <strong aria-label="训练计时">{duration}</strong>
-                <button className="secondary quit" onClick={() => void closePlan(false)} disabled={busy}>退出</button>
+                <button className="secondary quit" onClick={() => navigate('我的')} disabled={busy}>暂停</button>
               </div>
               <div className="session-metrics">
                 <div><span>完成组数</span><strong>{doneSets} <small>/ {totalSets}</small></strong>
@@ -329,17 +364,24 @@ function App() {
             {!ready ? <p>正在读取本机记录…</p> : plan ? (
               <section className="session-workout">
                 <div className="session-toolbar">
-                  <h2>{targets[plan.target] ?? '自选训练'}</h2>
+                  <h2>{targets[plan.target] ?? plan.target ?? '自选训练'}</h2>
                   <button className="secondary" onClick={() => navigate('动作库')} disabled={pain}>添加动作</button>
                 </div>
-                <WorkoutSession key={plan.id} plan={plan} exerciseBySlug={exerciseBySlug} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
+                {rest>0&&<section className="rest-panel"><p>组间休息</p><strong>{String(Math.floor(rest/60)).padStart(2,'0')}:{String(rest%60).padStart(2,'0')}</strong><div className="action-row"><button className="secondary" onClick={()=>void setRest(Math.max(0,rest-15))}>−15 秒</button><button className="secondary" onClick={()=>void setRest(rest+15)}>+15 秒</button></div></section>}
+                <WorkoutSession key={plan.id} plan={plan} history={sessions} exerciseBySlug={exerciseBySlug} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
                 <div className="builder-actions">
-                  <button className="secondary" onClick={() => { const stamp = Date.now(); setNow(stamp); setRestEnds(stamp + restLength * 1000); }}>{rest ? `休息 ${rest} 秒` : '休息 60 秒'}</button>
+                  <button className="secondary" onClick={() => void setRest(rest?0:restLength)}>{rest ? `跳过休息 ${rest} 秒` : '休息 60 秒'}</button>
                   <button className="primary start-button" onClick={() => void closePlan(true)} disabled={!doneSets || busy}>完成训练</button>
                 </div>
               </section>
-            ) : (
-              <section className="builder">
+            ) : !builderOpen ? <section className="daily-panel"><h1>今日训练</h1><div className="date-nav"><button className="secondary" onClick={()=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()-1);setDay(dateKey(d));}}>‹</button><input aria-label="训练日期" type="date" value={day} onChange={e=>e.target.value&&setDay(e.target.value)}/><button className="secondary" onClick={()=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+1);setDay(dateKey(d));}}>›</button></div>
+              <h2>{dailyTask?.title??(activeCycle?'休息日':'尚未安排训练')}</h2>
+              {dailyTask?.lines.map(line=><div className="daily-row" key={line.slug}><strong>{exerciseBySlug.get(line.slug)?.title??line.slug}</strong><span>{line.sets} 组 · {line.reps}</span></div>)}
+              {dailyTask&&<button className="primary wide" disabled={busy||pain} onClick={()=>void generate(undefined,true)}>开始训练</button>}
+              <div className="action-row"><button className="secondary" onClick={()=>navigate('计划')}>{activeCycle?'编辑计划':'创建计划'}</button><button className="secondary" disabled={pain} onClick={()=>{setBuilderOpen(true);setStep(0);}}>自由训练</button></div>
+              <button className="text-btn" onClick={()=>navigate('动作库')}>直接选择动作</button>
+            </section> : (
+              <section className="builder"><button className="secondary" onClick={()=>setBuilderOpen(false)}>返回今日训练</button>
                 <StepperHeader step={step} onStep={goToStep} />
                 {step === 0 && <div className="builder-body">
                   <h1 className="visually-hidden">选择器械</h1>
@@ -393,6 +435,7 @@ function App() {
           </>
         )}
 
+        {tab === '计划' && <CyclePlanner items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={busy} seed={sessions[0]?.lines}/>}
         {tab === '动作库' && (
           <>
             <h1>动作库</h1>
@@ -409,6 +452,7 @@ function App() {
               {importing && <p role="status">正在导入…</p>}
               {importStatus && <p role="status">{importStatus}</p>}
             </details>
+            <details className="daily-panel"><summary>按肌群筛选{libraryMuscles.length?' · '+libraryMuscles.length:''}</summary><MuscleMap selected={libraryMuscles} onToggle={m=>{setLibraryMuscles(current=>current.includes(m)?current.filter(x=>x!==m):[...current,m]);setResultLimit(48);}}/><button className="secondary" onClick={()=>{setLibraryMuscles([]);setResultLimit(48);}}>清除肌群</button></details>
             <div className="filters">
               <input type="search" aria-label="搜索动作" placeholder="搜索动作名称" value={query} onChange={event => { setQuery(event.target.value); setResultLimit(48); }} />
               <select aria-label="筛选部位" value={filterRegion} onChange={event => { setFilterRegion(event.target.value); setResultLimit(48); }}><option value="all">全部部位</option>{Object.entries(regions).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
@@ -428,7 +472,7 @@ function App() {
           </>
         )}
 
-        {tab === '教练' && (
+        {tab === '我的' && coachOpen && (
           <>
             <h1>个人教练</h1>
             <p className="lead">查看这次练什么、还剩多少组。</p>
@@ -453,16 +497,20 @@ function App() {
           </>
         )}
 
-        {tab === '记录' && (
+        {tab === '我的' && (
           <>
-            <h1>训练记录</h1>
+            <h1>我的</h1>
+            {plan&&<div className="action-row"><button className="primary" onClick={()=>navigate('训练')}>继续训练</button><button className="secondary" onClick={()=>void closePlan(false)}>放弃会话</button></div>}
+            <ProfileEditor key={profile?.id??'empty'} value={profile} save={saveProfile}/>
+            <div className="action-row"><button className="secondary" onClick={()=>void backup()}>导出备份</button><button className="secondary" onClick={()=>setCoachOpen(v=>!v)}>{coachOpen?'收起 AI 解读':'AI 解读'}</button></div>
+            <h2>训练记录</h2>
             <p className="lead">完成的训练保存在这台设备。</p>
             <div className="record-summary">
               <div><span>训练次数</span><strong>{sessions.length}</strong></div>
               <div><span>累计完成组</span><strong>{sessions.reduce((sum, session) => sum + session.lines.reduce((subtotal, line) => subtotal + line.completed, 0), 0)}</strong></div>
             </div>
             {sessions.length ? <div className="records">{sessions.map(session => <details key={session.id}>
-              <summary><strong>{targets[session.target] ?? '自选训练'}</strong><time dateTime={new Date(session.finishedAt).toISOString()}>{formatDate.format(session.finishedAt)}</time></summary>
+              <summary><strong>{targets[session.target] ?? session.target ?? '自选训练'}</strong><time dateTime={new Date(session.finishedAt).toISOString()}>{formatDate.format(session.finishedAt)}</time></summary>
               <ul>{session.lines.map(line => <li key={line.slug}><div>{exerciseBySlug.get(line.slug)?.title ?? line.slug}
                 {setEntries(line).filter(entry => entry.done && (entry.reps != null || entry.weight != null)).map((entry, index) => (
                   <small key={index}>{[entry.reps != null ? `${entry.reps} 次` : '', entry.weight != null ? `${entry.weight} kg` : ''].filter(Boolean).join(' · ')}</small>
