@@ -14,7 +14,7 @@ export function PoseLab({onClose}:{onClose:()=>void}){
  async function start(){
   if(running)return;
   const id=++generation.current;let stream:MediaStream|undefined,detector:Detector|undefined,frame=0;
-  const release=()=>{cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());detector?.close();if(video.current)video.current.srcObject=null;};
+  const release=()=>{cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());if(detector){detector.close();detector=undefined;}if(video.current&&video.current.srcObject===stream)video.current.srcObject=null;};
   cleanup.current=release;setRunning(true);setStatus('加载识别模型…');counter.current=newCounter();setCount(0);setSeconds(0);lastSpoken.current=0;
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw Error('摄像头需要 HTTPS 或 localhost');
@@ -27,7 +27,7 @@ export function PoseLab({onClose}:{onClose:()=>void}){
    setStatus('等待摄像头授权…');
    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}},audio:false});
    if(id!==generation.current){release();return;}
-   const v=video.current!,c=canvas.current!;v.srcObject=stream;await v.play();
+   const v=video.current!,c=canvas.current!;stream.getTracks().forEach(track=>track.addEventListener('ended',()=>{if(id===generation.current){stop();setStatus('摄像头已断开，请手动记录');}}));v.srcObject=stream;await v.play();
    if(id!==generation.current){release();return;}
    let last=-100,lastVideo=-1,wasVisible=false;
    const loop=(stamp:number)=>{
