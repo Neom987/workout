@@ -1,4 +1,4 @@
-name: V2.2 checks
+name: Catalog and app checks
 on:
   pull_request:
     branches: [main]
@@ -17,6 +17,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/sync-workout-cool.mjs
+      - run: ffmpeg -version || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: node scripts/build-reference-images.mjs
+      - run: node scripts/build-catalog.mjs
       - run: node --test tests/*.test.mjs
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright@1.51.1
