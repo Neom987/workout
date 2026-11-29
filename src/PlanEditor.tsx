@@ -78,10 +78,14 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(48);
   const [starred, setStarred] = useState(false);
+  const [pending,setPending]=useState<string[]>([]);
+  const [group,setGroup]=useState('all');
+  const [grade,setGrade]=useState('all');
   const dialog = useRef<HTMLDialogElement>(null);
   const selected = new Set(lines.map(line => line.slug));
   const choices = candidates.filter(item => !selected.has(item.slug));
   const visible = choices.filter(item => (!starred || favorites.includes(item.slug))
+    && (group==='all'||item.region===group) && (grade==='all'||item.level===grade)
     && exerciseMatches(item, query.trim().toLocaleLowerCase()));
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -90,11 +94,17 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
   function openPicker(replace?: string) {
     setQuery('');
     setLimit(48);
-    setStarred(false);
+    setStarred(false);setPending([]);setGroup('all');setGrade('all');
     setPicker({ replace });
     dialog.current?.showModal();
   }
 
+  function addBatch(){
+    const chosen=pending.map(slug=>exerciseBySlug.get(slug)).filter((e):e is Exercise=>!!e&&!selected.has(e.slug));
+    if(!chosen.length)return;
+    if(chosen.some(item=>item.autoEligible===false||item.level==='advanced'||item.level==='unspecified')&&!confirm('部分动作需要自行评估适用性。确认加入？'))return;
+    onChange([...lines,...chosen.map(newLine)]);dialog.current?.close();
+  }
   function choose(item: Exercise, replace?: string) {
     if((item.autoEligible===false||item.level==='advanced'||item.level==='unspecified')&&!confirm('此动作需要自行评估适用性。确认加入？'))return;
     const line = newLine(item);
@@ -121,6 +131,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
               <div className="exercise-preview-name">
                 <button className="text-btn" onClick={() => onDetail(item)}>{item.title}</button>
                 <small>{muscleLabel(item.primaryMuscle)} · {item.equipment.map(equipmentName).join('、')} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</small>
+                <span className="line-dose">{line.sets} 组 · {line.reps}</span>
               </div>
               <details className="exercise-actions">
                 <summary aria-label={`${item.title}操作`}>⋮</summary>
@@ -143,14 +154,16 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
         <button className="secondary" onClick={() => dialog.current?.close()}>关闭</button></div>
       <div className="dialog-body exercise-picker">
         <input type="search" autoFocus aria-label="搜索可用动作" placeholder="搜索可用动作" value={query} onChange={event => { setQuery(event.target.value); setLimit(48); }} />
-        <label className="check"><input type="checkbox" checked={starred} onChange={event => { setStarred(event.target.checked); setLimit(48); }} />只看收藏</label>
+        <div className="picker-filters"><select aria-label="选择动作部位" value={group} onChange={e=>{setGroup(e.target.value);setLimit(48)}}>{[['all','全部部位'],['upper','上肢'],['lower','下肢'],['core','核心'],['full','全身'],['mobility','活动度']].map(([v,t])=><option key={v} value={v}>{t}</option>)}</select><select aria-label="选择动作难度" value={grade} onChange={e=>{setGrade(e.target.value);setLimit(48)}}><option value="all">全部难度</option>{Object.entries(levels).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select><label className="check"><input type="checkbox" checked={starred} onChange={event => { setStarred(event.target.checked); setLimit(48); }} />只看收藏</label></div>
         {visible.length > 0 ? <ul className="results">{visible.slice(0, limit).map(item => (
-          <li key={item.slug}><button onClick={() => choose(item, picker?.replace)}>
+          <li key={item.slug}><button aria-pressed={picker?.replace?undefined:pending.includes(item.slug)} onClick={() => picker?.replace?choose(item,picker.replace):setPending(prev=>prev.includes(item.slug)?prev.filter(x=>x!==item.slug):[...prev,item.slug])}>
             <ExerciseImage item={item} compact/><strong>{item.title}</strong><span className="region">{muscleLabel(item.primaryMuscle)} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</span>
+            {!picker?.replace&&<span className="picker-check" aria-hidden="true">{pending.includes(item.slug)?'✓':'+'}</span>}
           </button></li>
         ))}</ul> : <p>没有匹配动作。</p>}
         {limit < visible.length && <button className="secondary result-more" onClick={() => setLimit(current => current + 48)}>显示更多动作</button>}
       </div>
+      {!picker?.replace&&<div className="picker-footer"><span>已选 {pending.length} 个动作</span><button className="primary" disabled={!pending.length} onClick={addBatch}>添加所选动作</button></div>}
     </dialog>
   </>;
 }
