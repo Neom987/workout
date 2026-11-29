@@ -8,18 +8,18 @@ export default defineConfig({
     srcDir: 'src',
     filename: 'sw.ts',
     injectManifest: {
-      globPatterns: ['**/*.{js,css,html,webmanifest,png,txt,csv}'],
+      globPatterns: ['**/*.{js,css,html,webmanifest,png,txt,csv,json,jpg,svg}'],
       globIgnores: ['assets/coach-*', 'assets/index-*.js.map'],
     },
     manifest: {
-      name: '练习册 · 个人健身',
-      short_name: '练习册',
+      name: '动序 · 训练日志',
+      short_name: '动序',
       lang: 'zh-CN',
       start_url: './',
       scope: './',
       display: 'standalone',
-      theme_color: '#181818',
-      background_color: '#17191e',
+      theme_color: '#f3f5fa',
+      background_color: '#f3f5fa',
       icons: [
         { src: './icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
