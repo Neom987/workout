@@ -43,7 +43,7 @@ export function EquipmentCards({ gear, extraGear, onToggle }: { gear: string[]; 
 }
 
 export function muscleLabel(id: string) {
-  return ['upperBack', 'lats', 'lowerBack'].includes(id) ? muscleNames.back : muscleNames[id as Muscle] ?? ({ full: '全身', neck: '颈部', hipFlexors: '髋屈肌', itBand: '大腿外侧', plantar: '足底', palmar: '手掌', unspecified: '未标注肌群' } as Record<string, string>)[id] ?? id;
+  return ['upperBack', 'lats', 'lowerBack'].includes(id) ? ({upperBack:'上背部',lats:'背阔肌',lowerBack:'下背部'} as Record<string,string>)[id] : muscleNames[id as Muscle] ?? ({ full: '全身', neck: '颈部', hipFlexors: '髋屈肌', itBand: '大腿外侧', plantar: '足底', palmar: '手掌', unspecified: '未标注肌群' } as Record<string, string>)[id] ?? '未标注肌群';
 }
 
 function SortableExercise({ slug, children, title, move }: {
@@ -122,7 +122,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
         <ul className="plan-preview">
           {lines.map((line, index) => {
             const item = exerciseBySlug.get(line.slug);
-            if (!item) return <li key={line.slug}><p>动作尚未加载：{line.slug}</p><button className="secondary" onClick={()=>onChange(lines.filter(e=>e.slug!==line.slug))}>移除缺失动作</button></li>;
+            if (!item) return <li key={line.slug}><p>动作尚未加载</p><button className="secondary" onClick={()=>onChange(lines.filter(e=>e.slug!==line.slug))}>移除缺失动作</button></li>;
             const alternatives = choices.filter(choice => choice.autoEligible!==false && choice.level!=='unspecified' && choice.level!=='advanced' && choice.level===item.level && muscleLabel(choice.primaryMuscle) === muscleLabel(item.primaryMuscle));
             return <SortableExercise key={line.slug} slug={line.slug} title={item.title} move={offset => {
               const next = index + offset;
@@ -144,7 +144,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
                   <button onClick={() => onChange(lines.filter(entry => entry.slug !== line.slug))}>移除</button>
                 </div>
               </details>
-              {dose===line.slug&&<div className="inline-dose">{(['sets','reps','weight'] as const).map((field,i)=><label key={field}>{['组数','每组次数','目标 kg'][i]}<input key={line.slug+field} type="number" inputMode={field==='weight'?'decimal':'numeric'} min={field==='weight'?0:1} max={field==='sets'?20:field==='reps'?100:1000} step={field==='weight'?'any':1} defaultValue={field==='sets'?line.sets:field==='reps'?line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8):line.entries?.[0]?.targetWeight??0} onBlur={e=>{const val=Number(e.target.value);if(e.target.value.trim()===''||!Number.isFinite(val)||val<(field==='weight'?0:1)||val>(field==='sets'?20:field==='reps'?100:1000)||(field!=='weight'&&!Number.isInteger(val))){e.target.value=String(field==='sets'?line.sets:field==='reps'?line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8):line.entries?.[0]?.targetWeight??0);return;}const sets=field==='sets'?val:line.sets;const targetReps=field==='reps'?val:line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8);const targetWeight=field==='weight'?val:line.entries?.[0]?.targetWeight;onChange(lines.map(l=>l.slug===line.slug?{...l,sets,reps:field==='reps'?targetReps+' 次':l.reps,completed:0,entries:Array.from({length:sets},(_,j)=>({...l.entries?.[j],done:false,targetReps,targetWeight}))}:l));}}/></label>)}</div>}
+              {dose===line.slug&&<div className="inline-dose">{(['sets','reps','weight'] as const).map((field,i)=><label key={field}>{['组数','每组次数','目标重量（千克）'][i]}<input key={line.slug+field} type="number" inputMode={field==='weight'?'decimal':'numeric'} min={field==='weight'?0:1} max={field==='sets'?20:field==='reps'?100:1000} step={field==='weight'?'any':1} defaultValue={field==='sets'?line.sets:field==='reps'?line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8):line.entries?.[0]?.targetWeight??0} onBlur={e=>{const val=Number(e.target.value);if(e.target.value.trim()===''||!Number.isFinite(val)||val<(field==='weight'?0:1)||val>(field==='sets'?20:field==='reps'?100:1000)||(field!=='weight'&&!Number.isInteger(val))){e.target.value=String(field==='sets'?line.sets:field==='reps'?line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8):line.entries?.[0]?.targetWeight??0);return;}const sets=field==='sets'?val:line.sets;const targetReps=field==='reps'?val:line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8);const targetWeight=field==='weight'?val:line.entries?.[0]?.targetWeight;onChange(lines.map(l=>l.slug===line.slug?{...l,sets,reps:field==='reps'?targetReps+' 次':l.reps,completed:0,entries:Array.from({length:sets},(_,j)=>({...l.entries?.[j],done:false,targetReps,targetWeight}))}:l));}}/></label>)}</div>}
             </SortableExercise>;
           })}
         </ul>
