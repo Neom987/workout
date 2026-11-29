@@ -43,7 +43,7 @@ export function EquipmentCards({ gear, extraGear, onToggle }: { gear: string[]; 
 }
 
 export function muscleLabel(id: string) {
-  return ['upperBack', 'lats', 'lowerBack'].includes(id) ? ({upperBack:'上背部',lats:'背阔肌',lowerBack:'下背部'} as Record<string,string>)[id] : muscleNames[id as Muscle] ?? ({ full: '全身', neck: '颈部', hipFlexors: '髋屈肌', itBand: '大腿外侧', plantar: '足底', palmar: '手掌', unspecified: '未标注肌群' } as Record<string, string>)[id] ?? '未标注肌群';
+  return ['upperBack', 'lats', 'lowerBack'].includes(id) ? muscleNames.back : muscleNames[id as Muscle] ?? ({ full: '全身', neck: '颈部', hipFlexors: '髋屈肌', itBand: '大腿外侧', plantar: '足底', palmar: '手掌', unspecified: '未标注肌群' } as Record<string, string>)[id] ?? '未标注肌群';
 }
 
 function SortableExercise({ slug, children, title, move }: {
