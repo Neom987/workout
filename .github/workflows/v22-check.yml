@@ -25,6 +25,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node scripts/browser-smoke.mjs
+      - run: node scripts/audit-reference-links.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
