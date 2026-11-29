@@ -34,7 +34,7 @@ try{
  await page.locator('.line-dose').first().click();
  await page.getByLabel('组数',{exact:true}).fill('3');
  await page.getByLabel('每组次数',{exact:true}).fill('9');
- await page.getByLabel('目标 kg',{exact:true}).fill('2.5');
+ await page.getByLabel('目标重量（千克）',{exact:true}).fill('2.5');
  await page.locator('.inline-dose').first().click();
  await page.getByRole('button',{name:'添加动作',exact:true}).click();
  await page.getByLabel('搜索可用动作').fill('starter');
@@ -52,7 +52,7 @@ try{
  await page.getByRole('button',{name:'完成本组'}).first().click();
  await page.getByRole('button',{name:'更新本组'}).first().waitFor();
  await page.getByRole('button',{name:'适中',exact:true}).click();
- await page.getByRole('button',{name:'+15s',exact:true}).click();
+ await page.getByRole('button',{name:'+15秒',exact:true}).click();
  await page.reload();
  await page.getByRole('heading',{name:'训练进行中'}).waitFor();
  await page.getByRole('button',{name:'更新本组'}).first().waitFor();
@@ -60,6 +60,11 @@ try{
  await page.getByRole('button',{name:'添加动作',exact:true}).click();
  await page.getByText(/Workout.cool · 10[0-9][0-9] 个动作已自动加载/).first().waitFor({state:'attached'});
  await page.getByRole('button',{name:'取消多选'}).click();
+ await page.getByLabel('搜索动作',{exact:true}).fill('弹力带侧卧髋外展');
+ await page.locator('.results li').filter({hasText:'弹力带侧卧髋外展'}).first().waitFor();
+ await page.getByLabel('搜索动作',{exact:true}).fill('Lying Hip Abduction with Band');
+ await page.locator('.results li').filter({hasText:'弹力带侧卧髋外展'}).first().waitFor();
+ await page.getByLabel('搜索动作',{exact:true}).fill('');
  await page.getByRole('button',{name:'筛选',exact:true}).click();
  await page.getByLabel('筛选难度').selectOption('advanced');
  await page.locator('.results li').first().waitFor();
