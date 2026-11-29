@@ -6,6 +6,8 @@ export const catalog = raw.map((item, index) => ({ ...item, title: translated[in
 export type Exercise = Omit<(typeof catalog)[number], 'video'> & {
   video?: (typeof catalog)[number]['video'];
   videoUrl?: string;
+  imageUrl?: string;
+  imageSource?: string;
   primaryMuscles?: string[];
   alternateName?: string;
   secondaryMuscles?: string[];
