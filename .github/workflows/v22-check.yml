@@ -19,6 +19,14 @@ jobs:
       - run: node scripts/sync-workout-cool.mjs
       - run: node --test tests/*.test.mjs
       - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-smoke-results
+          path: smoke-results
       - uses: actions/upload-artifact@v4
         with:
           name: workout-preview
