@@ -2,11 +2,11 @@ import Dexie, { type Table } from 'dexie';
 import type { Exercise } from './catalog';
 
 export type SetEntry = { id?: string; reps?: number; weight?: number; done: boolean; targetReps?: number; targetWeight?: number; rir?: number; feedback?: 'easy' | 'normal' | 'hard' | 'pain'; completedAt?: number; skipped?: boolean };
-export type Line = { slug: string; sets: number; reps: string; completed: number; entries?: SetEntry[] };
+export type Line = { slug: string; sets: number; reps: string; completed: number; entries?: SetEntry[]; recommendationReason?:string; alternatives?:string[] };
 export type Plan = { id: string; target: string; lines: Line[]; startedAt?: number; restEnds?: number; originalLines?: Line[]; cycleId?: string; cycleVersion?: number; dayKey?: string; adjustments?: AdjustmentLog[]; pain?: boolean };
 export type AdjustmentLog = { id: string; slug: string; setIndex: number; before: number; after: number; reason: string; at: number; status: 'accepted' | 'rejected' | 'undone' };
 export type CycleDay = { weekday: number; title: string; lines: Line[] };
-export type CyclePlan = { id: string; name: string; version: number; startDate: string; weeks: number; days: CycleDay[]; updatedAt: number; active: boolean };
+export type CyclePlan = { id: string; name: string; version: number; startDate: string; weeks: number; days: CycleDay[]; updatedAt: number; active: boolean; recommendationNotes?:string[] };
 export type Profile = { id: 'local'; goal: string; experience: string; gear: string; restrictions: string; minutes: number; frequency: number };
 export type Session = Plan & { finishedAt: number };
 
