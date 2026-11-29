@@ -19,16 +19,19 @@ for(let page=1;page<=100;page++){
   if(!item.id||!(item.name||item.nameEn)||rows.has(item.id))throw Error('Missing or duplicate exercise ID');
   const attrs=(name)=>[...new Set((item.attributes??[]).filter(a=>a.attributeName?.name===name).map(a=>a.attributeValue?.value).filter(Boolean))].join(';');
   // Only names, factual classifications and links. No hosted video, thumbnail or instructions are copied.
-  let link='';
+  let link='',image='';
   try{const u=new URL(item.fullVideoUrl);if(u.protocol==='https:'&&['www.youtube.com','youtube.com','www.youtube-nocookie.com','youtu.be'].includes(u.hostname))link=u.href;}catch{}
-  rows.set(item.id,[item.id,item.name||item.nameEn,item.nameEn||'', '', attrs('PRIMARY_MUSCLE'),attrs('SECONDARY_MUSCLE'),attrs('EQUIPMENT'),attrs('TYPE'),attrs('MECHANICS_TYPE'),item.difficulty||item.level||attrs('DIFFICULTY')||attrs('LEVEL'),link]);
+  try{const u=new URL(item.fullVideoImageUrl);if(u.protocol==='https:'&&['img.youtube.com','i.ytimg.com'].includes(u.hostname)&&/^\/vi\/[\w-]{11}\/[\w-]+\.jpg$/.test(u.pathname))image=u.href;}catch{}
+  if(!image&&link){const u=new URL(link);const id=u.hostname==='youtu.be'?u.pathname.slice(1):u.searchParams.get('v')||/^\/embed\/([\w-]{11})$/.exec(u.pathname)?.[1];if(id&&/^[\w-]{11}$/.test(id))image='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg';}
+  if(!image&&item.id==='cmbw9zxxy05ez9kv1iaw0ta4h')image='./reference-images/Stomach_Vacuum-0.jpg';
+  rows.set(item.id,[item.id,item.name||item.nameEn,item.nameEn||'', '', attrs('PRIMARY_MUSCLE'),attrs('SECONDARY_MUSCLE'),attrs('EQUIPMENT'),attrs('TYPE'),attrs('MECHANICS_TYPE'),item.difficulty||item.level||attrs('DIFFICULTY')||attrs('LEVEL'),link,image]);
  }
  if(page===totalPages)break;
  await new Promise(resolve=>setTimeout(resolve,150));
 }
 if(rows.size!==expected)throw Error('Incomplete catalog: '+rows.size+'/'+expected);
-const header=['id','name','name_en','name_zh','primary_muscles','secondary_muscles','equipment','type','mechanics_type','difficulty','full_video_url'];
+const header=['id','name','name_en','name_zh','primary_muscles','secondary_muscles','equipment','type','mechanics_type','difficulty','full_video_url','full_video_image_url'];
 const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
 await mkdir(new URL('../public/workout-cool/',import.meta.url),{recursive:true});
 await writeFile(output,[header.join(','),...[...rows.values()].map(row=>row.map(quote).join(','))].join('\n')+'\n');
-console.log('Synced '+rows.size+' unique Workout.cool exercise records; '+[...rows.values()].filter(r=>r.at(-1)).length+' YouTube links. No media downloaded.');
+console.log('Synced '+rows.size+' unique Workout.cool exercise records; '+[...rows.values()].filter(r=>r.at(-2)).length+' YouTube links; '+[...rows.values()].filter(r=>r.at(-1)).length+' reference image locations.');
