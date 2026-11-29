@@ -74,6 +74,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
   onChange: (lines: Line[]) => void;
   onDetail: (item: Exercise) => void;
 }) {
+  const [dose,setDose]=useState<string>();
   const [picker, setPicker] = useState<{ replace?: string }>();
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(48);
@@ -131,7 +132,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
               <div className="exercise-preview-name">
                 <button className="text-btn" onClick={() => onDetail(item)}>{item.title}</button>
                 <small>{muscleLabel(item.primaryMuscle)} · {item.equipment.map(equipmentName).join('、')} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</small>
-                <span className="line-dose">{line.sets} 组 · {line.reps}</span>
+                <button className="line-dose" aria-expanded={dose===line.slug} onClick={()=>setDose(dose===line.slug?undefined:line.slug)}>{line.sets} 组 · {line.reps} · 编辑 ⌄</button>
               </div>
               <details className="exercise-actions">
                 <summary aria-label={`${item.title}操作`}>⋮</summary>
@@ -143,6 +144,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
                   <button onClick={() => onChange(lines.filter(entry => entry.slug !== line.slug))}>移除</button>
                 </div>
               </details>
+              {dose===line.slug&&<div className="inline-dose">{(['sets','reps','weight'] as const).map((field,i)=><label key={field}>{['组数','每组次数','目标 kg'][i]}<input key={line.slug+field} type="number" inputMode={field==='weight'?'decimal':'numeric'} min={field==='weight'?0:1} max={field==='sets'?20:field==='reps'?100:1000} step={field==='weight'?'any':1} defaultValue={field==='sets'?line.sets:field==='reps'?line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8):line.entries?.[0]?.targetWeight??0} onBlur={e=>{const val=Number(e.target.value);if(e.target.value.trim()===''||!Number.isFinite(val)||val<(field==='weight'?0:1)||val>(field==='sets'?20:field==='reps'?100:1000)||(field!=='weight'&&!Number.isInteger(val))){e.target.value=String(field==='sets'?line.sets:field==='reps'?line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8):line.entries?.[0]?.targetWeight??0);return;}const sets=field==='sets'?val:line.sets;const targetReps=field==='reps'?val:line.entries?.[0]?.targetReps??Number(line.reps.match(/\d+/)?.[0]??8);const targetWeight=field==='weight'?val:line.entries?.[0]?.targetWeight;onChange(lines.map(l=>l.slug===line.slug?{...l,sets,reps:field==='reps'?targetReps+' 次':l.reps,completed:0,entries:Array.from({length:sets},(_,j)=>({...l.entries?.[j],done:false,targetReps,targetWeight}))}:l));}}/></label>)}</div>}
             </SortableExercise>;
           })}
         </ul>
