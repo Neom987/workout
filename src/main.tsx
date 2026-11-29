@@ -534,7 +534,7 @@ function App() {
         {tab === '计划' && !autoOpen && <CyclePlanner onAuto={()=>setAutoOpen(true)} onDetail={setDetail} items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={!ready||busy} seed={sessions[0]?.lines}/>}
         {tab === '动作库' && (
           <>
-            <div className="page-heading"><div><h1>动作库</h1><p className="muted">{results.length} / {catalog.length} 个动作</p></div><button className="secondary" disabled={pain||busy} onClick={()=>{setLibraryPicking(v=>!v);setLibrarySelection([]);}}>{libraryPicking?'取消多选':'多选'}</button></div>
+            <div className="page-heading"><div><h1>动作库</h1><p className="muted">{results.length} / {catalog.length} 个动作</p><span className="visually-hidden" role="status">{catalogStatus}</span></div><button className="secondary" disabled={pain||busy} onClick={()=>{setLibraryPicking(v=>!v);setLibrarySelection([]);}}>{libraryPicking?'取消多选':'多选'}</button></div>
             {plan&&<button className="resume-bar" onClick={()=>navigate('训练')}><Icon name="left" size={18}/>返回本次训练 <span>{doneSets}/{totalSets} 组</span></button>}
             <div className="library-search"><input type="search" aria-label="搜索动作" placeholder="搜索动作名称" value={query} onChange={event => { setQuery(event.target.value); setResultLimit(48); }} /><button className="secondary" onClick={()=>setFiltersOpen(v=>!v)} aria-expanded={filtersOpen}>{filtersOpen?'收起筛选':'筛选'}</button></div>
             <div className="library-quick" aria-label="快速筛选">{[['all','全部'],['upper','上肢'],['lower','下肢'],['core','核心'],['mobility','活动度']].map(([id,label])=><button key={id} aria-pressed={filterRegion===id&&!onlyFavorites} onClick={()=>{setFilterRegion(id);setOnlyFavorites(false);setResultLimit(48)}}>{label}</button>)}<button aria-pressed={onlyFavorites} onClick={()=>{setOnlyFavorites(v=>!v);setFilterRegion('all');setResultLimit(48)}}>收藏</button></div>
@@ -553,7 +553,7 @@ function App() {
             </li>)}</ul> : <p>没有匹配的动作。</p>}
             {resultLimit < results.length && <button className="secondary result-more" onClick={() => setResultLimit(limit => limit + 48)}>显示更多动作</button>}
             {libraryPicking&&<div className="library-selection-dock"><span>已选 {librarySelection.length} 个</span><button className="primary" disabled={!librarySelection.length||busy||pain} onClick={()=>void addSelectedExercises()}>加入本次训练</button></div>}
-            <details className="daily-panel catalog-diagnostics"><summary>动作库数据与离线设置</summary><p role="status" className="muted">{catalogStatus}</p><p className="muted">参考图来源 {coverage}/{catalog.length}；难度为规则估算的动作需自行评估。</p><button className="secondary wide" disabled={!online || downloading} onClick={() => void storeVideos()}>{downloading?'正在保存…':`下载离线视频 · ${videoSize} MB`}</button>{offlineStatus&&<p role="status">{offlineStatus}</p>}</details>
+            <details className="daily-panel catalog-diagnostics"><summary>动作库数据与离线设置</summary><p className="muted">{catalogStatus}</p><p className="muted">参考图来源 {coverage}/{catalog.length}；难度为规则估算的动作需自行评估。</p><button className="secondary wide" disabled={!online || downloading} onClick={() => void storeVideos()}>{downloading?'正在保存…':`下载离线视频 · ${videoSize} MB`}</button>{offlineStatus&&<p role="status">{offlineStatus}</p>}</details>
           </>
         )}
 
