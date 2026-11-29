@@ -1,3 +1,4 @@
+import {ExerciseImage} from './ExerciseImage';
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -116,7 +117,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
               const next = index + offset;
               if (next >= 0 && next < lines.length) onChange(arrayMove(lines, index, next));
             }}>
-              <button className="exercise-preview-video" type="button" onClick={() => onDetail(item)} aria-label={`播放${item.title}示范`}>▶</button>
+              <button className="exercise-preview-video" type="button" onClick={() => onDetail(item)} aria-label={`查看${item.title}示范`}><ExerciseImage item={item} compact/></button>
               <div className="exercise-preview-name">
                 <button className="text-btn" onClick={() => onDetail(item)}>{item.title}</button>
                 <small>{muscleLabel(item.primaryMuscle)} · {item.equipment.map(equipmentName).join('、')} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</small>
@@ -145,7 +146,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
         <label className="check"><input type="checkbox" checked={starred} onChange={event => { setStarred(event.target.checked); setLimit(48); }} />只看收藏</label>
         {visible.length > 0 ? <ul className="results">{visible.slice(0, limit).map(item => (
           <li key={item.slug}><button onClick={() => choose(item, picker?.replace)}>
-            <span className="play-icon" aria-hidden="true">+</span><strong>{item.title}</strong><span className="region">{muscleLabel(item.primaryMuscle)} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</span>
+            <ExerciseImage item={item} compact/><strong>{item.title}</strong><span className="region">{muscleLabel(item.primaryMuscle)} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</span>
           </button></li>
         ))}</ul> : <p>没有匹配动作。</p>}
         {limit < visible.length && <button className="secondary result-more" onClick={() => setLimit(current => current + 48)}>显示更多动作</button>}
