@@ -15,6 +15,7 @@ db.version(1).stores({ plan: 'id', history: 'id, finishedAt' });
 db.version(2).stores({ favorites: 'slug' });
 db.version(3).stores({ importedExercises: 'slug' });
 db.version(4).stores({ cycles: 'id, active', cycleVersions: 'key, cycleId', profiles: 'id' });
+db.version(5).stores({ exerciseCatalog:'slug' });
 
 export const importedExercises = db.table('importedExercises') as Table<Exercise, string>;
 
@@ -59,4 +60,13 @@ export async function exportBackup() {
     const tables = Object.fromEntries(await Promise.all(db.tables.map(async table => [table.name, await table.toArray()])));
     return { format: 'workout-notebook-v4', exportedAt: Date.now(), tables };
   });
+}
+
+export const exerciseCatalog = db.table('exerciseCatalog') as Table<Exercise,string>;
+// Catalog is a materialized local view; user history and custom imports are not deleted.
+export async function persistUnifiedCatalog(entries:Exercise[]){
+ if(new Set(entries.map(e=>e.slug)).size!==entries.length)throw Error('Duplicate catalog ID');
+ await db.transaction('rw',exerciseCatalog,async()=>{
+   await exerciseCatalog.bulkPut(entries);
+ });
 }
