@@ -8,6 +8,13 @@ export type Exercise = Omit<(typeof catalog)[number], 'video'> & {
   videoUrl?: string;
   primaryMuscles?: string[];
   alternateName?: string;
+  secondaryMuscles?: string[];
+  exerciseTypes?: string[];
+  mechanics?: string[];
+  levelSource?: 'source' | 'estimated' | 'unresolved';
+  levelReason?: string;
+  autoEligible?: boolean;
+  levelRuleVersion?: string;
 };
 
 export function exerciseMuscles(item: Exercise) {
@@ -37,7 +44,7 @@ export const mediaUrl = (slug: string) => new URL(`./media/${slug}.mp4`, documen
 export function availableExercises(catalog: readonly Exercise[], gear: string[], advanced: boolean) {
   const available = new Set(gear);
   return catalog.filter(item =>
-    (advanced || item.level === 'beginner' || item.level === 'unspecified')
+    item.autoEligible !== false && (item.level === 'beginner' || (advanced && item.level === 'intermediate'))
     && item.equipment.length > 0
     && item.equipment.every(tool => available.has(tool)),
   );

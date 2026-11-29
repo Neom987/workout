@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { equipment, equipmentName, exerciseMatches, type Exercise } from './catalog';
+import { equipment, equipmentName, exerciseMatches, levels, type Exercise } from './catalog';
 import { muscleNames, type Muscle } from './MuscleMap';
 import type { Line } from './database';
 
@@ -95,6 +95,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
   }
 
   function choose(item: Exercise, replace?: string) {
+    if((item.autoEligible===false||item.level==='advanced'||item.level==='unspecified')&&!confirm('此动作需要自行评估适用性。确认加入？'))return;
     const line = newLine(item);
     onChange(replace ? lines.map(entry => entry.slug === replace ? line : entry) : [...lines, line]);
     dialog.current?.close();
@@ -109,8 +110,8 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
         <ul className="plan-preview">
           {lines.map((line, index) => {
             const item = exerciseBySlug.get(line.slug);
-            if (!item) return null;
-            const alternatives = choices.filter(choice => muscleLabel(choice.primaryMuscle) === muscleLabel(item.primaryMuscle));
+            if (!item) return <li key={line.slug}><p>动作尚未加载：{line.slug}</p><button className="secondary" onClick={()=>onChange(lines.filter(e=>e.slug!==line.slug))}>移除缺失动作</button></li>;
+            const alternatives = choices.filter(choice => choice.autoEligible!==false && choice.level!=='unspecified' && choice.level!=='advanced' && choice.level===item.level && muscleLabel(choice.primaryMuscle) === muscleLabel(item.primaryMuscle));
             return <SortableExercise key={line.slug} slug={line.slug} title={item.title} move={offset => {
               const next = index + offset;
               if (next >= 0 && next < lines.length) onChange(arrayMove(lines, index, next));
@@ -118,7 +119,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
               <button className="exercise-preview-video" type="button" onClick={() => onDetail(item)} aria-label={`播放${item.title}示范`}>▶</button>
               <div className="exercise-preview-name">
                 <button className="text-btn" onClick={() => onDetail(item)}>{item.title}</button>
-                <small>{muscleLabel(item.primaryMuscle)} · {item.equipment.map(equipmentName).join('、')}</small>
+                <small>{muscleLabel(item.primaryMuscle)} · {item.equipment.map(equipmentName).join('、')} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</small>
               </div>
               <details className="exercise-actions">
                 <summary aria-label={`${item.title}操作`}>⋮</summary>
@@ -144,7 +145,7 @@ export function PlanEditor({ lines, candidates, favorites, exerciseBySlug, onCha
         <label className="check"><input type="checkbox" checked={starred} onChange={event => { setStarred(event.target.checked); setLimit(48); }} />只看收藏</label>
         {visible.length > 0 ? <ul className="results">{visible.slice(0, limit).map(item => (
           <li key={item.slug}><button onClick={() => choose(item, picker?.replace)}>
-            <span className="play-icon" aria-hidden="true">+</span><strong>{item.title}</strong><span className="region">{muscleLabel(item.primaryMuscle)}</span>
+            <span className="play-icon" aria-hidden="true">+</span><strong>{item.title}</strong><span className="region">{muscleLabel(item.primaryMuscle)} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}</span>
           </button></li>
         ))}</ul> : <p>没有匹配动作。</p>}
         {limit < visible.length && <button className="secondary result-more" onClick={() => setLimit(current => current + 48)}>显示更多动作</button>}
