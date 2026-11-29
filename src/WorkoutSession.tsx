@@ -1,3 +1,4 @@
+import {ExerciseImage} from './ExerciseImage';
 import { useState } from 'react';
 import type { Exercise } from './catalog';
 import type { Line, Plan, Session, SetEntry } from './database';
@@ -15,7 +16,7 @@ export function WorkoutSession({plan,history,locked,exerciseBySlug,onUpdate,onDe
  return <div className="set-list">{plan.lines.map((line,index)=>{
  const item=exerciseBySlug.get(line.slug),entries=setEntries(line),expanded=line.slug===active;
  const last=history.find(s=>s.lines.some(l=>l.slug===line.slug&&l.completed))?.lines.find(l=>l.slug===line.slug);
- return <section className="set-section" key={line.slug}><div className="daily-row"><button className="text-btn" aria-expanded={expanded} onClick={()=>setOpen(line.slug)}>{index+1}. {item?.title??line.slug}</button><span>{line.completed}/{line.sets}</span>{item&&<button className="secondary" onClick={()=>onDetail(item)}>示范</button>}</div>{expanded&&<>
+ return <section className="set-section" key={line.slug}><div className="daily-row">{item&&<ExerciseImage item={item} compact/>}<button className="text-btn" aria-expanded={expanded} onClick={()=>setOpen(line.slug)}>{index+1}. {item?.title??line.slug}</button><span>{line.completed}/{line.sets}</span>{item&&<button className="secondary" onClick={()=>onDetail(item)}>示范</button>}</div>{expanded&&<>
  <div className="set-grid set-heading"><span>组</span><span>上次</span><span>kg</span><span>次数</span><span>完成</span></div>
  {entries.map((entry,i)=>{const previous=last&&setEntries(last)[i];const formId='set-'+index+'-'+i;
  return <div key={entry.id??i}><form id={formId} className="set-grid" data-done={entry.done} onSubmit={e=>{

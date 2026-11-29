@@ -1,15 +1,5 @@
 import type { Exercise } from './catalog';
-import type { CyclePlan, Line, Profile } from './database';
-type Pattern = 'legs'|'hips'|'push'|'pull'|'core'|'arms'|'shoulders';
-const templates:Record<Pattern,string[]> = {
- legs:['leg-press','barbell-back-squat','starter-squat','starter-sit-to-stand'],
- hips:['seated-leg-curl','barbell-hip-thrust','starter-glute-bridge'],
- push:['dumbbell-bench-press','incline-bench-press','starter-wall-pushup','starter-pushup'],
- pull:['seated-cable-row','machine-t-bar-row','lat-pull-down','starter-dumbbell-row','starter-band-row'],
- core:['starter-bird-dog','starter-dead-bug'],
- arms:['standing-barbell-curl','starter-dumbbell-curl'],
- shoulders:['dumbbell-lateral-raise','starter-band-pull-apart'],
-};
+import type { CyclePlan, Line, Profile, Session } from './database';
 export const starterExercises:Exercise[]=[
  {slug:'starter-squat',name:'Bodyweight Squat',title:'徒手深蹲',region:'lower',primaryMuscle:'quads',equipment:['bodyweight'],level:'beginner',cues:['双脚自然站立，屈髋屈膝下蹲，保持舒适幅度。','缓慢站起，不强求深度。']},
  {slug:'starter-sit-to-stand',name:'Sit to Stand',title:'坐站练习',region:'lower',primaryMuscle:'quads',equipment:['bodyweight'],level:'beginner',cues:['使用稳固且不会滑动的椅子。','控制坐下和站起的速度。']},
@@ -24,32 +14,76 @@ export const starterExercises:Exercise[]=[
  {slug:'starter-band-pull-apart',name:'Band Pull Apart',title:'弹力带水平拉伸',region:'upper',primaryMuscle:'upperBack',equipment:['bands'],level:'beginner',cues:['双手持轻阻力弹力带。','在舒适范围内向两侧拉开，控制还原。']},
 ];
 export const goals=['保持健康','增肌','提高力量','体能基础'] as const;
-export function generateStarterPlan(profile:Profile,catalog:Exercise[],startDate:string,id:string):CyclePlan{
+export type Pattern='squat'|'hinge'|'horizontalPush'|'verticalPush'|'horizontalPull'|'verticalPull'|'core'|'isolation'|'mobility'|'other';
+export const patternNames:Record<Pattern,string>={squat:'蹲与腿推',hinge:'髋伸展与后链',horizontalPush:'水平推',verticalPush:'垂直推',horizontalPull:'水平拉',verticalPull:'垂直拉',core:'核心稳定',isolation:'辅助孤立',mobility:'活动度',other:'其他'};
+const normalized=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ');
+export function movementPattern(e:Exercise):Pattern{
+ const n=normalized(e.name+' '+e.slug);
+ if(e.region==='mobility')return 'mobility';
+ if(/\b(bird dog|dead bug|plank|pallof|anti rotation|anti extension)\b/.test(n))return 'core';
+ if(/\b(squat|squats|sit to stand|leg press|lunge|lunges|step up|step ups)\b/.test(n))return 'squat';
+ if(/\b(hip thrust|hip thrusts|bridge|bridges|deadlift|deadlifts|leg curl|leg curls|hamstring curl|hamstring curls|good morning|glute kickback|glute kickbacks)\b/.test(n))return 'hinge';
+ if(/\b(pull up|pull ups|chin up|chin ups|pulldown|pull down)\b/.test(n))return 'verticalPull';
+ if(/\b(row|rows|rowing)\b/.test(n))return 'horizontalPull';
+ if(/\b(overhead press|shoulder press|military press)\b/.test(n))return 'verticalPush';
+ if(/\b(push up|push ups|pushups|press up|press ups|bench press|chest press)\b/.test(n))return 'horizontalPush';
+ if(/\b(curl|curls|raise|raises|shrug|shrugs|adduction|abduction|extension|extensions|kickback|kickbacks|pull apart|pull aparts|clamshell)\b/.test(n))return 'isolation';
+ return 'other';
+}
+function historyEvidence(e:Exercise,history:Session[]){
+ const logs=history.slice(0,8).flatMap(s=>s.lines.filter(l=>l.slug===e.slug));
+ const done=logs.flatMap(l=>l.entries??[]).filter(v=>v.done);
+ return {done:done.length,hard:done.filter(v=>v.feedback==='hard').length,easy:done.filter(v=>v.feedback==='easy').length,skipped:logs.flatMap(l=>l.entries??[]).filter(v=>v.skipped).length};
+}
+export function recommendationPool(catalog:Exercise[],profile:Profile,history:Session[]=[]){
+ const gear=new Set(['bodyweight',...profile.gear.split(/[;,，、]/).map(s=>s.trim()).filter(Boolean)]);
+ const experienced=profile.experience==='有训练经验';
+ const recent=[...history].sort((a,b)=>b.finishedAt-a.finishedAt).slice(0,8);
+ const map=new Map(catalog.map(e=>[e.slug,e]));
+ const excluded=new Set(recent.flatMap(s=>s.lines.filter(l=>l.entries?.some(v=>v.feedback==='pain')).map(l=>l.slug)));
+ const patterns=new Set([...excluded].map(slug=>map.get(slug)).filter((e):e is Exercise=>!!e).map(movementPattern));
+ return catalog.filter(e=>e.autoEligible!==false&&e.level!=='advanced'&&e.level!=='unspecified'&&(experienced||e.level==='beginner')&&e.equipment.length>0&&e.equipment.every(g=>gear.has(g))&&!excluded.has(e.slug)&&!patterns.has(movementPattern(e))&&!['other','mobility'].includes(movementPattern(e)));
+}
+export function scoreExercise(e:Exercise,profile:Profile,history:Session[],used:Map<string,number>){
+ const h=historyEvidence(e,history);
+ const preferred=profile.gear!=='bodyweight'&&e.equipment.some(g=>g!=='bodyweight');
+ return (e.slug.startsWith('starter-')?7:0)+(preferred?16:0)+(e.level==='beginner'?8:0)+(e.video?5:0)+(h.done?8:0)+Math.min(3,h.easy)*2-Math.min(4,h.hard)*8-Math.min(4,h.skipped)*5-(used.get(e.slug)??0)*6;
+}
+export function generateStarterPlan(profile:Profile,catalog:Exercise[],startDate:string,id:string,history:Session[]=[]):CyclePlan{
  if(profile.restrictions.trim())throw Error('已填写身体限制：自动规则无法确认动作适合性，请先选择经专业人员确认的动作，或使用手动计划。');
  const n=profile.frequency,minutes=profile.minutes;
  if(!Number.isInteger(n)||n<1||n>5||!Number.isFinite(minutes)||minutes<15||minutes>90)throw Error('请选择每周 1–5 天、每次 15–90 分钟。');
- const start=new Date(startDate+'T12:00:00');if(!Number.isFinite(start.getTime()))throw Error('请选择有效日期。');
- const gear=new Set(['bodyweight',...profile.gear.split(/[;,，、]/).map(s=>s.trim())]);
- const candidates=new Map(catalog.map(e=>[e.slug,e]));
- const isBeginner=profile.experience!=='有训练经验';
- const usable=(e:Exercise)=>e.equipment.length>0&&e.equipment.every(g=>gear.has(g))&&(e.level==='beginner'||(!isBeginner&&e.level==='intermediate'));
- const max=Math.min(6,Math.max(3,Math.floor((minutes-5)/6)));
- const sets=minutes>=40&&!isBeginner?3:2;
+ const start=new Date(startDate+'T12:00:00');
+ if(!Number.isFinite(start.getTime())||!/^\d{4}-\d{2}-\d{2}$/.test(startDate)||start.getDate()!==Number(startDate.slice(-2)))throw Error('请选择有效日期。');
+ const sorted=[...history].sort((a,b)=>b.finishedAt-a.finishedAt);
+ const pool=recommendationPool(catalog,profile,sorted);
+ const used=new Map<string,number>(),notes=new Set<string>();
+ const sets=minutes>=40&&profile.experience==='有训练经验'?3:2;
+ const limit=Math.min(7,Math.max(1,Math.floor((minutes-5)/(sets*2.5+1))));
  const reps=profile.goal==='提高力量'?8:profile.goal==='增肌'?10:12;
  const days=Array.from({length:7},(_,weekday)=>({weekday,title:'休息日',lines:[] as Line[]}));
+ const full:Pattern[][]=[['squat','horizontalPush','horizontalPull','hinge','core','verticalPull','isolation'],['hinge','horizontalPull','horizontalPush','squat','core','verticalPull','isolation'],['squat','horizontalPull','horizontalPush','hinge','core','verticalPush','isolation']];
+ const lower:Pattern[]=['squat','hinge','core','isolation'];
+ const upper:Pattern[]=['horizontalPush','horizontalPull','verticalPush','verticalPull','isolation','core'];
  const schedule=Array.from({length:n},(_,i)=>(start.getDay()+Math.floor(i*7/n))%7);
  schedule.forEach((weekday,i)=>{
-   const sequence:Pattern[]=n<=3?['legs','push','hips','pull','core','shoulders']:i%2===0?['legs','hips','core','pull']:['push','pull','shoulders','arms','core'];
-   const selected=new Set<string>();const lines:Line[]=[];
-   for(const pattern of sequence){
-     const e=templates[pattern].map(s=>candidates.get(s)).find((e):e is Exercise=>!!e&&usable(e)&&!selected.has(e.slug));
-     if(!e)continue;selected.add(e.slug);
-     const targetReps=e.slug==='starter-bird-dog'||e.slug==='starter-dead-bug'?6:reps;
-     lines.push({slug:e.slug,sets,reps:targetReps+' 次'+(targetReps===6?'（每侧）':''),completed:0,entries:Array.from({length:sets},()=>({done:false,targetReps}))});
-     if(lines.length>=max)break;
-   }
-   if(!lines.length)throw Error('没有匹配的动作，请调整器械或手动编辑。');
-   days[weekday]={weekday,title:n<=3?'全身训练':i%2===0?'下肢与核心':'上肢与核心',lines};
+  const recovery=n===5&&i===4;
+  const slots=n<=3?full[i%3]:recovery?['core'] as Pattern[]:i%2===0?lower:upper;
+  const selected=new Set<string>(),muscles=new Set<string>();const lines:Line[]=[];
+  for(const slot of slots){
+   if(lines.length>=limit)break;
+   let candidates=pool.filter(e=>movementPattern(e)===slot&&!selected.has(e.slug)&&(slot!=='isolation'||n<=3||e.region===(i%2===0?'lower':'upper')));
+   if(!candidates.length&&slot==='verticalPull')candidates=pool.filter(e=>movementPattern(e)==='horizontalPull'&&!selected.has(e.slug));
+   if(!candidates.length&&slot==='verticalPush')candidates=pool.filter(e=>movementPattern(e)==='horizontalPush'&&!selected.has(e.slug));
+   if(!candidates.length){if(slot==='horizontalPull'||slot==='verticalPull')notes.add('当前器械或历史反馈限制了拉类动作，未自动补足。');continue;}
+   candidates.sort((a,b)=>scoreExercise(b,profile,sorted,used)-scoreExercise(a,profile,sorted,used)+(muscles.has(a.primaryMuscle)?6:0)-(muscles.has(b.primaryMuscle)?6:0)||a.slug.localeCompare(b.slug));
+   const e=candidates[0];selected.add(e.slug);muscles.add(e.primaryMuscle);used.set(e.slug,(used.get(e.slug)??0)+1);
+   const h=historyEvidence(e,sorted);const targetReps=slot==='core'?6:Math.max(6,reps-(h.hard>=2?2:0));
+   const count=recovery?1:sets;
+   lines.push({slug:e.slug,sets:count,reps:targetReps+' 次'+(slot==='core'?'（按动作要求）':''),completed:0,entries:Array.from({length:count},()=>({done:false,targetReps})),recommendationReason:patternNames[slot]+'；符合器械和经验'+(h.hard>=2?'；历史吃力，降低目标次数':h.done?'；参考训练记录':'；保守起始负荷'),alternatives:candidates.slice(1,4).map(a=>a.slug)});
+  }
+  if(!lines.length)throw Error('部分训练日缺少符合约束的动作，请调整频率或器械。');
+  days[weekday]={weekday,title:n<=3?'全身训练':recovery?'轻量核心':i%2===0?'下肢与核心':'上肢训练',lines};
  });
- return {id,name:profile.goal+' · '+n+' 天计划',version:0,startDate,weeks:4,active:true,updatedAt:0,days};
+ return {id,name:profile.goal+' · '+n+' 天计划',version:0,startDate,weeks:4,active:true,updatedAt:0,days,recommendationNotes:[...notes]};
 }

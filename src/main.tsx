@@ -11,9 +11,14 @@ import { CyclePlanner, ProfileEditor, dateKey, taskFor, freshLines } from './Cyc
 import { suggest, applySuggestion, undoSuggestion, cycleSuggestions, type Suggestion } from './trainingDecision';
 import './style.css';
 import './v22.css';
+import './calendar.css';
+import {TrainingCalendar,Icon} from './TrainingCalendar';
+import {ExerciseImage} from './ExerciseImage';
+import {unifyCatalog,normalizeExercise} from './exerciseMedia';
+import {exerciseCatalog,persistUnifiedCatalog} from './database';
 import { PoseLab } from './PoseLab';
 import { AutoPlanForm } from './AutoPlanForm';
-import { starterExercises } from './autoPlan';
+import { starterExercises, movementPattern, patternNames, recommendationPool, scoreExercise } from './autoPlan';
 import { regradeLegacyExercise } from './importWorkoutCool';
 
 type Tab = '训练' | '计划' | '动作库' | '我的';
@@ -71,6 +76,9 @@ function App() {
   const [filterGear, setFilterGear] = useState('all');
   const [filterLevel, setFilterLevel] = useState('all');
   const [filterReviewed, setFilterReviewed] = useState(false);
+  const [filterPattern,setFilterPattern]=useState('all');
+  const [filterMedia,setFilterMedia]=useState('all');
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const [storageError,setStorageError]=useState(false);
   const [detail, setDetail] = useState<Exercise>();
   const [online, setOnline] = useState(navigator.onLine);
@@ -92,14 +100,8 @@ function App() {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const aiOutput = aiAnswer?.plan === plan ? aiAnswer?.text : undefined;
   const nextLine = plan?.lines.find(line => setEntries(line).some(e=>!e.done&&!e.skipped));
-  const catalog = useMemo<Exercise[]>(() => {
-    const merged=new Map<string,Exercise>();
-    for(const e of [...builtInCatalog,...starterExercises,...imported.map(regradeLegacyExercise),...bundled]){
-      const previous=merged.get(e.slug);
-      merged.set(e.slug,previous?{...previous,...e,title:/[\u3400-\u9fff]/.test(previous.title)?previous.title:e.title,cues:previous.cues.length?previous.cues:e.cues}:e);
-    }
-    return [...merged.values()];
-  }, [bundled,imported]);
+  const catalog = useMemo<Exercise[]>(()=>unifyCatalog(builtInCatalog,starterExercises,imported.map(regradeLegacyExercise),bundled),[bundled,imported]);
+  const coverage=useMemo(()=>catalog.filter(e=>e.reference).length,[catalog]);
   const levelCounts=useMemo(()=>Object.fromEntries(Object.keys(levels).map(level=>[level,catalog.filter(e=>e.level===level).length])),[catalog]);
   const exerciseBySlug = useMemo(() => new Map(catalog.map(item => [item.slug, item])), [catalog]);
   const extraGear = useMemo(() => [...new Set(catalog.flatMap(item => item.equipment))].filter(id => !Object.hasOwn(equipment, id)), [catalog]);
@@ -108,6 +110,8 @@ function App() {
     (filterRegion === 'all' || item.region === filterRegion)
     && (filterGear === 'all' || item.equipment.includes(filterGear))
     && (filterLevel==='all'||item.level===filterLevel)
+    && (filterPattern==='all'||movementPattern(item)===filterPattern)
+    && (filterMedia==='all'||(filterMedia==='missing'?!item.reference:item.reference?.kind===filterMedia))
     && (!filterReviewed || (item.autoEligible!==false && ['beginner','intermediate'].includes(item.level)))
     && (!onlyFavorites || favoriteSlugs.includes(item.slug))
     && exerciseMatches(item, normalizedQuery)
@@ -122,8 +126,8 @@ function App() {
   const selectionKey = JSON.stringify([[...gear].sort(), [...muscles].sort(), mobility, advanced, available.map(e=>e.slug)]);
 
   useEffect(() => {
-    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray(), favorites.toCollection().primaryKeys(), importedExercises.toArray(), cycles.toArray(), profiles.get('local')])
-      .then(([saved, logged, starred, library, cycleList, person]) => { setPlan(saved[0]); setRestEnds(saved[0]?.restEnds??0); setPain(saved[0]?.pain??false); setSessions(logged); setFavoriteSlugs(starred); setImported(library); setCyclePlans(cycleList); setProfile(person); })
+    Promise.all([plans.toArray(), history.orderBy('finishedAt').reverse().toArray(), favorites.toCollection().primaryKeys(), importedExercises.toArray(), cycles.toArray(), profiles.get('local'), exerciseCatalog.toArray()])
+      .then(([saved, logged, starred, library, cycleList, person, cached]) => { if(cached.length)setBundled(current=>current.length?current:cached); setPlan(saved[0]); setRestEnds(saved[0]?.restEnds??0); setPain(saved[0]?.pain??false); setSessions(logged); setFavoriteSlugs(starred); setImported(library); setCyclePlans(cycleList); setProfile(person); })
       .then(()=>setReady(true))
       .catch(() => {setStorageError(true);setNotice('无法读取本机训练数据。请检查浏览器的存储权限。');});
     const syncConnection = () => setOnline(navigator.onLine);
@@ -142,16 +146,19 @@ function App() {
     const controller=new AbortController();
     async function load(){
       try{
-        const response=await fetch(new URL('./workout-cool/catalog.csv',document.baseURI),{signal:controller.signal});
+        const response=await fetch(new URL('./workout-cool/catalog.json',document.baseURI),{signal:controller.signal});
         if(!response.ok)throw Error('目录未发布');
-        const {importWorkoutCool}=await import('./importWorkoutCool');
-        const entries=importWorkoutCool(await response.text());
-        if(entries.length<1044)throw Error('目录数量不完整');
-        if(!controller.signal.aborted){setBundled(entries);setCatalogStatus('Workout.cool · '+entries.length+' 个动作已自动加载');}
+        const payload=await response.json() as {schemaVersion:number;entries:Exercise[]};
+        const entries=payload.entries;
+        if(payload.schemaVersion!==1||!Array.isArray(entries)||entries.length<1112||new Set(entries.map(e=>e.slug)).size!==entries.length||entries.some(e=>!e.reference?.url||!e.reference.sourceUrl))throw Error('目录校验失败');
+        if(!controller.signal.aborted){setBundled(entries);setCatalogStatus('Workout.cool · '+entries.filter(e=>e.slug.startsWith('workout-cool:')).length+' 个动作已自动加载');}
       }catch{if(!controller.signal.aborted)setCatalogStatus('完整目录暂不可用，保留内置与本机动作。联网刷新后重试。');}
     }
     void load();return()=>controller.abort();
   }, []);
+  useEffect(()=>{
+    if(ready&&!storageError)void persistUnifiedCatalog(catalog).catch(()=>setNotice('动作库缓存保存失败，仍可使用当前目录。'));
+  },[ready,storageError,catalog]);
   useEffect(() => {
     if (!plan?.startedAt && (!restEnds || restEnds <= Date.now())) return;
     const interval = window.setInterval(() => {
@@ -169,6 +176,7 @@ function App() {
   function navigate(next: Tab) {
     setAutoOpen(false);
     setPoseOpen(false);
+    setBuilderOpen(false);
     setTab(next);
     setNotice('');
     window.scrollTo(0, 0);
@@ -193,7 +201,9 @@ function App() {
     if (next === 2 && draftKey !== selectionKey) {
       const included = new Set<string>();
       const recent = sessions[0]?.lines.map(line => line.slug);
-      const candidates = buildPlan(matches, matches.length, recent);
+      const safe=profile?.restrictions.trim()?[]:recommendationPool(matches,{id:'local',goal:profile?.goal??'保持健康',experience:advanced?'有训练经验':'初学',gear:gear.join(','),restrictions:'',minutes:30,frequency:3},sessions);
+      const pool=mobility?matches.filter(e=>e.autoEligible!==false):safe;
+      const candidates=buildPlan([...pool].sort((a,b)=>scoreExercise(b,profile??{id:'local',goal:'保持健康',experience:'初学',gear:gear.join(','),restrictions:'',minutes:30,frequency:3},sessions,new Map())-scoreExercise(a,profile??{id:'local',goal:'保持健康',experience:'初学',gear:gear.join(','),restrictions:'',minutes:30,frequency:3},sessions,new Map())),pool.length,recent);
       setDraft(candidates.filter(item => {
         const group = muscleLabel(item.primaryMuscle);
         if (included.has(group)) return false;
@@ -216,6 +226,7 @@ function App() {
   async function generate(source?: Session, scheduled=false) {
     const lines = freshLines(scheduled ? dailyTask?.lines??[] : source ? source.lines : draft);
     if (!ready||storageError||plan || pain || busy || !lines.length) return;
+    if(scheduled&&day>dateKey()){setNotice('尚未到计划训练日期。');return;}
     if(lines.some(l=>!exerciseBySlug.has(l.slug))){setNotice('计划引用的动作未加载，请联网恢复动作库后重试。');return;}
     if(scheduled&&sessions.some(s=>s.cycleId===activeCycle?.id&&s.dayKey===day)&&!confirm('该日期已有训练记录，确定再次训练？'))return;
     const next: Plan = { id: crypto.randomUUID(), target: scheduled ? dailyTask?.title??'今日训练' : source?.target ?? target, lines, originalLines: structuredClone(lines), startedAt: Date.now(), ...(scheduled&&activeCycle ? {cycleId:activeCycle.id,cycleVersion:activeCycle.version,dayKey:day}: {}) };
@@ -253,7 +264,7 @@ function App() {
     try {
       const { importWorkoutCool } = await import('./importWorkoutCool');
       const entries = importWorkoutCool(await file.text());
-      setImported(await saveImportedExercises(entries));
+      setImported(await saveImportedExercises(entries.map(normalizeExercise)));
       setDraftKey('');
       setResultLimit(48);
       setImportStatus(`已导入 ${entries.length} 个动作。动作数据保存在当前浏览器。`);
@@ -406,15 +417,15 @@ function App() {
     <>
       <header className="top" data-session={Boolean(plan && tab==='训练')}>
         <div className="top-inner">
-          <button className="brand" onClick={() => navigate('训练')}><span className="brand-icon" aria-hidden="true">☷</span>练习册</button>
+          <button className="brand" onClick={() => navigate('训练')}><span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23"><path d="M3 18 9 6h5l-6 12zm8 0 6-12h4l-6 12z" fill="currentColor"/></svg></span><span>动序<small>训练日志</small></span></button>
           <nav aria-label="主导航" hidden={Boolean(plan && tab==='训练')}>
-            {tabs.map(item => <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => navigate(item)}>{item}</button>)}
+            {tabs.map((item,i) => <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => navigate(item)}><Icon name={['calendar','plan','library','person'][i]}/><span>{item==='训练'?'日历':item}</span></button>)}
           </nav>
           <span className="status"><span className={online ? 'dot' : 'dot off'} />{online ? '已联网' : '离线'}</span>
         </div>
       </header>
 
-      <main>
+      <main className={tab==='训练'&&!plan&&!builderOpen&&!autoOpen?'calendar-page':tab==='动作库'?'library-page':plan&&tab==='训练'?'training-page':'standard-page'}>
         {update && <p className="notice">新版本已就绪 <button onClick={() => void updateWorker(true)}>更新页面</button></p>}
         {notice && <p className="notice" role="status">{notice}</p>}
         {tab === '训练' && (
@@ -431,7 +442,7 @@ function App() {
                 <div><span>训练总重量</span><strong>{volume.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} <small>kg</small></strong></div>
               </div>
             </section>}
-            <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => void markPain(event.target.checked)} />我现在有疼痛或不适</label>
+            {(plan||builderOpen||autoOpen||pain)&&<label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => void markPain(event.target.checked)} />我现在有疼痛或不适</label>}
             {pain && <p className="notice">已暂停训练建议和组数记录。如果腰痛伴随会阴麻木、大小便控制变化或双腿无力，请立即到急诊就医。<a href="https://www.nhs.uk/conditions/back-pain/">查看 NHS 腰痛指引</a></p>}
             {!ready ? <p>{storageError?'本机数据读取失败，训练写入已锁定。':'正在读取本机记录…'}</p> : autoOpen ? null : plan ? (
               <section className="session-workout">
@@ -450,15 +461,8 @@ function App() {
                   <button className="primary start-button" onClick={() => void closePlan(true)} disabled={!doneSets || busy}>完成训练</button>
                 </div>
               </section>
-            ) : !builderOpen ? <section className="daily-panel"><h1>今日训练</h1><div className="date-nav"><button className="secondary" onClick={()=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()-1);setDay(dateKey(d));}}>‹</button><input aria-label="训练日期" type="date" value={day} onChange={e=>e.target.value&&setDay(e.target.value)}/><button className="secondary" onClick={()=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+1);setDay(dateKey(d));}}>›</button></div>
-              <h2>{dailyTask?.title??(activeCycle?'休息日':'尚未安排训练')}</h2>
-              {dailyTask?.lines.map(line=><div className="daily-row" key={line.slug}><strong>{exerciseBySlug.get(line.slug)?.title??line.slug}</strong><span>{line.sets} 组 · {line.reps}</span></div>)}
-              {!activeCycle&&<button className="primary wide" disabled={!ready||busy||pain} onClick={()=>setAutoOpen(true)}>自动生成训练计划</button>}
-              {dailyTask&&<button className="primary wide" disabled={busy||pain} onClick={()=>void generate(undefined,true)}>开始训练</button>}
-              <div className="action-row"><button className="secondary" onClick={()=>navigate('计划')}>{activeCycle?'编辑计划':'手动创建计划'}</button><button className="secondary" disabled={pain} onClick={()=>{setBuilderOpen(true);setStep(0);}}>自由训练</button></div>
-              <button className="text-btn" onClick={()=>navigate('动作库')}>直接选择动作</button>
-            </section> : (
-              <section className="builder"><button className="secondary" onClick={()=>setBuilderOpen(false)}>返回今日训练</button>
+            ) : !builderOpen ? <TrainingCalendar day={day} onDay={setDay} cycle={activeCycle} sessions={sessions} bySlug={exerciseBySlug} blocked={!ready||busy||pain} onStart={()=>void generate(undefined,true)} onAuto={()=>setAutoOpen(true)} onFree={()=>{setBuilderOpen(true);setStep(0);}} onPlan={()=>navigate('计划')} onLibrary={()=>navigate('动作库')} onDetail={setDetail}/> : (
+              <section className="builder"><button className="secondary" onClick={()=>setBuilderOpen(false)}>返回日历</button>
                 <StepperHeader step={step} onStep={goToStep} />
                 {step === 0 && <div className="builder-body">
                   <h1 className="visually-hidden">选择器械</h1>
@@ -513,12 +517,12 @@ function App() {
         )}
 
         {tab === '计划' && !autoOpen && <button className="primary wide" disabled={!ready||busy||pain} onClick={()=>setAutoOpen(true)}>自动生成训练计划</button>}
-        {(tab==='训练'||tab==='计划')&&autoOpen&&<AutoPlanForm profile={profile} catalog={catalog} locked={!ready||busy||pain} onClose={()=>setAutoOpen(false)} onSave={async(p,person)=>{const ok=await saveCyclePlan(p,person);if(ok){setDay(p.startDate);navigate('训练');}return ok;}}/>}
+        {(tab==='训练'||tab==='计划')&&autoOpen&&<AutoPlanForm profile={profile} catalog={catalog} history={sessions} locked={!ready||busy||pain} onClose={()=>setAutoOpen(false)} onSave={async(p,person)=>{const ok=await saveCyclePlan(p,person);if(ok){setDay(p.startDate);navigate('训练');}return ok;}}/>}
         {tab === '计划' && !autoOpen && <CyclePlanner onDetail={setDetail} items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={!ready||busy} seed={sessions[0]?.lines}/>}
         {tab === '动作库' && (
           <>
             <h1>动作库</h1>
-            <p className="lead">搜索动作，查看视频和动作要点。</p><p role="status" className="muted">{catalogStatus} · 共 {catalog.length} 条目录记录</p><p className="muted">{Object.entries(levels).map(([id,label])=>label+' '+levelCounts[id]).join(' · ')}。估算等级不代表个人适用性。</p>
+            <p className="lead">搜索动作，查看视频和动作要点。</p><p role="status" className="muted">{catalogStatus} · 共 {catalog.length} 条目录记录</p><div className="library-coverage"><strong>{coverage}<small>/{catalog.length}</small></strong><span>有参考图来源（封面或姿势图）</span><progress max={catalog.length||1} value={coverage}/></div><p className="muted">{Object.entries(levels).map(([id,label])=>label+' '+levelCounts[id]).join(' · ')}。估算等级不代表个人适用性。</p>
             <details className="catalog-import">
               <summary>导入其他 CSV（可选）{imported.length > 0 ? `（本机 ${imported.length} 个）` : ''}</summary>
               <p>选择你有权使用的 Workout.cool 格式 CSV。导入在当前浏览器完成。文件内的视频链接可联网打开。</p>
@@ -532,18 +536,18 @@ function App() {
               {importStatus && <p role="status">{importStatus}</p>}
             </details>
             <details className="daily-panel"><summary>按肌群筛选{libraryMuscles.length?' · '+libraryMuscles.length:''}</summary><MuscleMap selected={libraryMuscles} onToggle={m=>{setLibraryMuscles(current=>current.includes(m)?current.filter(x=>x!==m):[...current,m]);setResultLimit(48);}}/><button className="secondary" onClick={()=>{setLibraryMuscles([]);setResultLimit(48);}}>清除肌群</button></details>
-            <div className="filters">
-              <input type="search" aria-label="搜索动作" placeholder="搜索动作名称" value={query} onChange={event => { setQuery(event.target.value); setResultLimit(48); }} />
+            <div className="library-search"><input type="search" aria-label="搜索动作" placeholder="搜索动作名称" value={query} onChange={event => { setQuery(event.target.value); setResultLimit(48); }} /><button className="secondary" onClick={()=>setFiltersOpen(v=>!v)} aria-expanded={filtersOpen}>{filtersOpen?'收起筛选':'筛选'}</button></div>
+            <div className="library-filter" hidden={!filtersOpen}><div className="filters">
               <select aria-label="筛选部位" value={filterRegion} onChange={event => { setFilterRegion(event.target.value); setResultLimit(48); }}><option value="all">全部部位</option>{Object.entries(regions).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
               <select aria-label="筛选器械" value={filterGear} onChange={event => { setFilterGear(event.target.value); setResultLimit(48); }}><option value="all">全部器械</option>{availableGear.map(id => <option key={id} value={id}>{equipmentName(id)}</option>)}</select>
             </div>
-            <div className="action-row"><select aria-label="筛选难度" value={filterLevel} onChange={e=>{setFilterLevel(e.target.value);setResultLimit(48);}}><option value="all">全部难度</option>{Object.entries(levels).map(([id,label])=><option key={id} value={id}>{label}（{levelCounts[id]}）</option>)}</select><label className="check"><input type="checkbox" checked={filterReviewed} onChange={e=>{setFilterReviewed(e.target.checked);setResultLimit(48);}}/>仅自动推荐候选</label></div>
+            <div className="action-row"><select aria-label="筛选难度" value={filterLevel} onChange={e=>{setFilterLevel(e.target.value);setResultLimit(48);}}><option value="all">全部难度</option>{Object.entries(levels).map(([id,label])=><option key={id} value={id}>{label}（{levelCounts[id]}）</option>)}</select><label className="check"><input type="checkbox" checked={filterReviewed} onChange={e=>{setFilterReviewed(e.target.checked);setResultLimit(48);}}/>仅自动推荐候选</label></div><div className="action-row"><select aria-label="动作模式" value={filterPattern} onChange={e=>{setFilterPattern(e.target.value);setResultLimit(48)}}><option value="all">全部模式</option>{Object.entries(patternNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><select aria-label="参考图类型" value={filterMedia} onChange={e=>{setFilterMedia(e.target.value);setResultLimit(48)}}><option value="all">全部参考图</option><option value="video-thumbnail">视频封面</option><option value="video-frame">视频截帧</option><option value="photo">动作照片</option><option value="diagram">示意图</option><option value="missing">缺少参考图</option></select></div></div>
             <div className="catalog-bar"><div><span>{results.length} 个动作</span>
               <label className="check"><input type="checkbox" checked={onlyFavorites} onChange={event => { setOnlyFavorites(event.target.checked); setResultLimit(48); }} />只看收藏</label></div><button className="secondary" disabled={!online || downloading} onClick={() => void storeVideos()}>{downloading ? '正在保存…' : `下载离线视频 · ${videoSize} MB`}</button></div>
             {offlineStatus && <p className="notice" role="status">{offlineStatus}</p>}
             {results.length ? <ul className="results">{results.slice(0, resultLimit).map(item => <li key={item.slug}>
               <button onClick={() => setDetail(item)}>
-                <span className="play-icon" aria-hidden="true">{item.video || item.videoUrl ? '▶' : '≡'}</span>
+                <ExerciseImage item={item} compact/>
                 <span><strong>{item.title}</strong><small>{item.equipment.map(equipmentName).join('、') || '未标注器械'} · {levels[item.level]}{item.levelSource==='estimated'?'（估算）':''}{item.autoEligible===false?' · 手动选择':''}</small></span>
                 <span className="region">{regions[item.region]}</span>
               </button>
@@ -608,6 +612,7 @@ function App() {
             <button className="secondary" aria-label="关闭动作详情" autoFocus onClick={() => dialog.current?.close()}>关闭</button></div>
           {detail.video && <video key={detail.slug} controls playsInline loop muted preload="metadata" src={mediaUrl(detail.slug)} onError={() => setNotice('视频暂时无法播放。离线前请先下载动作视频。')} />}
           <div className="dialog-body">
+            <ExerciseImage key={detail.slug} item={detail}/><p className="muted">动作模式：{patternNames[movementPattern(detail)]}</p>
             {detail.levelReason&&<p className="muted">难度依据：{detail.levelReason}{detail.autoEligible===false?' 本动作仅供手动选择。':''}</p>}
             <p className="muted">主肌群：{exerciseMuscles(detail).map(muscleLabel).join('、')||'待核验'}{detail.secondaryMuscles?.length?'；辅助肌群：'+detail.secondaryMuscles.map(muscleLabel).join('、'):''}</p>
             <div className="detail-toolbar"><p>{detail.equipment.map(equipmentName).join('、') || '未标注器械'}</p>

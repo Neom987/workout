@@ -125,6 +125,12 @@ function videoLink(value: string | undefined) {
   }
 }
 
+function referenceImage(raw:string|undefined,video:string|undefined,id:string):Pick<Exercise,'imageUrl'|'imageSource'> {
+ if(id==='cmbw9zxxy05ez9kv1iaw0ta4h')return {imageUrl:'./reference-images/Stomach_Vacuum-0.jpg',imageSource:'Free Exercise DB'};
+ try{const u=new URL(raw??'');if(u.protocol==='https:'&&['img.youtube.com','i.ytimg.com'].includes(u.hostname)&&/^\/vi\/[\w-]{11}\/[\w-]+\.jpg$/.test(u.pathname))return {imageUrl:u.href,imageSource:'Workout.cool 视频封面'};}catch{}
+ try{const u=new URL(videoLink(video)??'');const key=u.hostname==='youtu.be'?u.pathname.slice(1):['youtube.com','www.youtube.com'].includes(u.hostname)?u.searchParams.get('v'):null;if(key&&/^[\w-]{11}$/.test(key))return {imageUrl:'https://i.ytimg.com/vi/'+key+'/hqdefault.jpg',imageSource:'YouTube 视频封面'};}catch{}
+ return {};
+}
 export function importWorkoutCool(csv: string): Exercise[] {
   const { data, errors, meta } = parse<Record<string, string>>(csv, {
     header: true, skipEmptyLines: 'greedy', delimiter: ',', transformHeader: header => header.trim().toLowerCase(),
@@ -181,6 +187,7 @@ export function importWorkoutCool(csv: string): Exercise[] {
       cues: cleanInstructions(firstText('description_zh_cn', 'description_zh', 'description_en', 'description',
         'introduction_zh_cn', 'introduction_zh', 'introduction_en', 'introduction')),
       videoUrl: videoLink(fields.full_video_url?.trim()),
+      ...referenceImage(fields.full_video_image_url?.trim(),fields.full_video_url?.trim(),id),
     };
   });
 }

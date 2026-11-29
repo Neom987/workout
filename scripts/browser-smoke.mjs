@@ -13,6 +13,13 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  await mkdir('smoke-results',{recursive:true});
  await page.goto(url);
+ await page.getByRole('region',{name:'训练日历'}).waitFor();
+ await page.getByRole('button',{name:'上个月'}).click();
+ await page.getByRole('button',{name:'今天',exact:true}).click();
+ await page.getByRole('button',{name:'展开快捷工具'}).click();
+ await page.getByRole('group',{name:'训练快捷操作'}).waitFor();
+ await page.getByRole('button',{name:'关闭快捷工具'}).click();
+ await page.screenshot({path:'smoke-results/calendar-empty.png',fullPage:true});
  const open=page.getByRole('button',{name:'自动生成训练计划',exact:true});
  await open.click();
  await page.getByLabel('当前没有需要暂停训练的疼痛或不适').check();
@@ -20,6 +27,8 @@ try{
  await page.getByRole('heading',{name:'预览训练计划'}).waitFor();
  await page.screenshot({path:'smoke-results/onboarding.png',fullPage:true});
  await page.getByRole('button',{name:'确认并启用计划'}).click();
+ await page.getByRole('button',{name:'开始训练',exact:true}).waitFor();
+ await page.screenshot({path:'smoke-results/calendar-plan.png',fullPage:true});
  await page.getByRole('button',{name:'开始训练',exact:true}).click();
  await page.getByRole('heading',{name:'训练进行中'}).waitFor();
  await page.getByRole('button',{name:'完成本组'}).first().click();
@@ -30,6 +39,7 @@ try{
  await page.screenshot({path:'smoke-results/training.png',fullPage:true});
  await page.getByRole('button',{name:'添加动作',exact:true}).click();
  await page.getByText(/Workout.cool · 10[0-9][0-9] 个动作已自动加载/).waitFor();
+ await page.getByRole('button',{name:'筛选',exact:true}).click();
  await page.getByLabel('筛选难度').selectOption('advanced');
  await page.locator('.results li').first().waitFor();
  assert.match(await page.locator('.results li').first().innerText(),/高级/);
@@ -37,6 +47,14 @@ try{
  await page.getByLabel('仅自动推荐候选').check();
  await page.locator('.results li').first().waitFor();
  assert.match(await page.locator('.results li').first().innerText(),/入门/);
+ await page.getByLabel('参考图类型').selectOption('video-frame');
+ await page.locator('.results li img').first().waitFor();
+ await page.waitForFunction(()=>{const img=document.querySelector('.results li img');return img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0});
+ await page.locator('.results li>button').first().click();
+ await page.locator('dialog[open] .exercise-visual img').waitFor();
+ await page.waitForFunction(()=>{const img=document.querySelector('dialog[open] .exercise-visual img');return img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0});
+ await page.screenshot({path:'smoke-results/exercise-detail.png',fullPage:true});
+ await page.getByRole('button',{name:'关闭动作详情'}).click();
  await page.screenshot({path:'smoke-results/catalog.png',fullPage:true});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'catalog horizontal overflow');
  await page.evaluate(()=>navigator.serviceWorker.ready);

@@ -1,4 +1,4 @@
-# 练习册
+# 动序
 
 个人健身静态 PWA。按器械和部位生成训练，也可以从动作库自选。训练草稿、组数和历史保存在当前浏览器的 IndexedDB。应用无需账号、数据库服务或常驻后端。
 
@@ -43,3 +43,7 @@ npm run preview
 在「动作库」打开「导入 Workout.cool 动作库」，选择自己有权使用的 UTF-8 CSV。导入读取上游的动作与属性列，同一动作的多行属性按 `id` 合并。再次导入同一个编号会更新本机条目。导入内容仅存于当前浏览器，已有训练和收藏可继续使用。
 
 开源仓库只公开了示例 CSV。导入的外部示范链接需要联网打开。内置的 57 个动作视频仍可单独下载离线。
+
+## V2.3 统一动作目录
+
+发布前由 `scripts/sync-workout-cool.mjs`、`scripts/build-reference-images.mjs` 和 `scripts/build-catalog.mjs` 生成 `public/workout-cool/catalog.json`。所有页面使用统一动作 ID 和同一 `reference` 字段（URL、来源、类型、可选第二张）。IndexedDB V5 `exerciseCatalog` 缓存该目录，保留历史记录和原始自定义导入。视频封面由源站 CDN 加载，不重新分发。`catalog-audit.json` 检查全目录引用完整性；CI 单独探测远端 URL，报告失效与无法验证的链接。封面并不等同于人工审核的动作姿势图。
