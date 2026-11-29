@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {CyclePlan,Session,Line} from './database';
-import type {Exercise} from './catalog';
+import {regions,type Exercise} from './catalog';
 import {dateKey,taskFor} from './CyclePlanner';
 import {ExerciseImage} from './ExerciseImage';
 export function Icon({name,size=22}:{name:string;size?:number}){
@@ -36,7 +36,7 @@ export function TrainingCalendar({day,onDay,cycle,sessions,bySlug,blocked,onStar
  <section className="month-stats" aria-label="本月训练统计"><div><small>训练天数</small><strong>{monthDays.size}<em>天</em></strong></div><div><small>完成组数</small><strong>{totalSets}<em>组</em></strong></div><div><small>计划记录</small><strong>{fulfilled}<em>/{planned}</em></strong><progress value={fulfilled} max={planned||1}/></div></section>
  </div>
  <section className="agenda"><div className="agenda-heading"><div><span>{new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'}).format(selected)}</span><h2>{task?.title??(completed.length?'训练记录':cycle?'休息日':'开始你的计划')}</h2></div>{day===today&&<span className="today-label">今天</span>}</div>
- {completed.length>0&&<div className="day-history">{completed.map(s=><div key={s.id}><Icon name="check"/><span>{s.target==='custom'?'自选训练':s.target}<small>{s.lines.reduce((n,l)=>n+l.completed,0)} 组已记录</small></span><time>{new Date(s.finishedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></div>)}</div>}
+ {completed.length>0&&<div className="day-history">{completed.map(s=><div key={s.id}><Icon name="check"/><span>{({custom:'自选训练',all:'混合训练',muscles:'目标肌群训练',...regions} as Record<string,string>)[s.target]??s.target}<small>{s.lines.reduce((n,l)=>n+l.completed,0)} 组已记录</small></span><time>{new Date(s.finishedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></div>)}</div>}
  {task?<><div className="agenda-summary"><span>{task.lines.length} 个动作</span><span>{task.lines.reduce((n,l)=>n+l.sets,0)} 组</span></div><div className="agenda-lines">{task.lines.map(row)}</div><button className="primary wide agenda-start" disabled={blocked||day>today} onClick={onStart}><Icon name="play"/>{day>today?'尚未到训练日':completed.length?'再次训练':'开始训练'}</button></>:<div className="agenda-empty"><p>{cycle?'今天没有安排训练，可以休息或自行添加训练。':'选择目标、器械和训练频率，生成适合你的周期计划。'}</p>{!cycle&&<button className="primary wide" disabled={blocked} onClick={onAuto}>自动生成训练计划</button>}<button className="secondary wide" onClick={cycle?onFree:onPlan} disabled={blocked}>{cycle?'自由训练':'手动创建计划'}</button></div>}
  {cycle&&<button className="text-btn agenda-plan-link" onClick={onPlan}>查看周期计划 <Icon name="right" size={16}/></button>}
  </section>
