@@ -466,7 +466,7 @@ function App() {
                     ? current.filter(item => item !== id) : [...current, id])} />
                   <div className="builder-options">
                     <label className="check"><input type="checkbox" checked={advanced}
-                      onChange={event => setAdvanced(event.target.checked)} />允许已审核的进阶动作</label>
+                      onChange={event => setAdvanced(event.target.checked)} />允许自动推荐的进阶动作</label>
                     {gear.length > 0 && <button className="secondary" onClick={() => setGear([])}>清除选择</button>}
                   </div>
                 </div>}
