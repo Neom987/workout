@@ -1,6 +1,7 @@
 import Papa from 'papaparse';
 const { parse } = Papa;
 import type { Exercise } from './catalog';
+import {chineseTitle,hasChinese} from './locale/zh.ts';
 
 const muscleIds: ReadonlyMap<string, string> = new Map(Object.entries({
   BICEPS: 'biceps', SHOULDERS: 'shoulders', CHEST: 'chest', BACK: 'back', GLUTES: 'glutes', TRICEPS: 'triceps',
@@ -174,14 +175,18 @@ export function importWorkoutCool(csv: string): Exercise[] {
       : core.has(primaryMuscle) ? 'core'
       : knownMuscles.has(primaryMuscle) ? 'upper' : 'unspecified';
     const firstText = (...keys: string[]) => keys.map(key => fields[key]?.trim()).find(Boolean) ?? '';
-    const title = firstText('name_zh_cn', 'name_zh', 'name_en', 'name');
+    const original=firstText('name_en','name');
+    const sourceZh=firstText('name_zh_cn','name_zh');
+    const translated=chineseTitle(id,original);
+    const title=translated||(hasChinese(sourceZh)?sourceZh:original);
+    const translationStatus=translated?'translated':hasChinese(sourceZh)?'source-zh':'untranslated';
     const types=[...attributes.get('TYPE')??[]];
     const mechanics=[...attributes.get('MECHANICS_TYPE')??[]];
     const secondaryMuscles=[...new Set(Array.from(attributes.get('SECONDARY_MUSCLE')??[],key=>muscleIds.get(key)??key))];
     const difficulty=firstText('difficulty','level')||[...attributes.get('DIFFICULTY')??[],...attributes.get('LEVEL')??[]][0]||'';
     const classification=classifyDifficulty({name:firstText('name'),englishName:firstText('name_en'),equipment,primaryMuscle,types,mechanics,sourceLevel:difficulty});
     return {
-      slug: `workout-cool:${id}`, title, name: firstText('name_en', 'name'), alternateName: firstText('name'),
+      slug: `workout-cool:${id}`, title, translationStatus, name: firstText('name_en', 'name'), alternateName: firstText('name'),
       region, primaryMuscle, primaryMuscles: muscles, equipment,
       ...classification, secondaryMuscles, exerciseTypes:types, mechanics,
       cues: cleanInstructions(firstText('description_zh_cn', 'description_zh', 'description_en', 'description',
