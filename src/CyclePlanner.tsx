@@ -6,13 +6,7 @@ export const weekdays = ['周日','周一','周二','周三','周四','周五','
 export function dateKey(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
 }
-export function taskFor(cycle: CyclePlan | undefined, key: string) {
-  if (!cycle?.active || key < cycle.startDate) return undefined;
-  const start = Date.parse(cycle.startDate + 'T00:00:00Z');
-  const stamp = Date.parse(key + 'T00:00:00Z');
-  if (!Number.isFinite(stamp) || stamp >= start + cycle.weeks * 7 * 86400000) return undefined;
-  return cycle.days.find(day => day.weekday === new Date(key+'T12:00:00').getDay() && day.lines.length);
-}
+export { taskFor, firstTrainingDate } from './planSchedule';
 export function freshLines(lines: Line[]): Line[] {
   return lines.map(line => ({...line, completed:0, entries:Array.from({length:line.sets},(_,i)=>({id:crypto.randomUUID(),done:false,targetReps:line.entries?.[i]?.targetReps,targetWeight:line.entries?.[i]?.targetWeight}))}));
 }

@@ -4,15 +4,17 @@ type Detector={detectForVideo:(video:HTMLVideoElement,stamp:number)=>{landmarks:
 const SDK='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
 const MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
-export function PoseLab({onClose}:{onClose:()=>void}){
- const [rule,setRule]=useState<RuleName>('squat'),[status,setStatus]=useState('选择动作后开启摄像头'),[running,setRunning]=useState(false),[count,setCount]=useState(0),[seconds,setSeconds]=useState(0),[visible,setVisible]=useState(false),[voice,setVoice]=useState(false);
+export function PoseLab({rule,title,setNumber,onClose,onUseCount}:{rule:RuleName;title:string;setNumber:number;onClose:()=>void;onUseCount:(count:number)=>void}){
+ const [status,setStatus]=useState('点击后才会请求摄像头权限'),[running,setRunning]=useState(false),[count,setCount]=useState(0),[seconds,setSeconds]=useState(0),[visible,setVisible]=useState(false),[voice,setVoice]=useState(false);
  const video=useRef<HTMLVideoElement>(null),canvas=useRef<HTMLCanvasElement>(null);
+ const starting=useRef(false);
  const cleanup=useRef<()=>void>(()=>{}),generation=useRef(0),counter=useRef(newCounter()),lastSpoken=useRef(0);
  const voiceRef=useRef(false);voiceRef.current=voice;
- function stop(){generation.current++;cleanup.current();cleanup.current=()=>{};setRunning(false);setVisible(false);setStatus('已停止，可手动记录');}
+ function stop(){generation.current++;starting.current=false;cleanup.current();cleanup.current=()=>{};setRunning(false);setVisible(false);setStatus('已停止，可手动记录');}
  useEffect(()=>{const pause=()=>{if(document.hidden)stop()};document.addEventListener('visibilitychange',pause);return()=>{generation.current++;cleanup.current();document.removeEventListener('visibilitychange',pause);};},[]);
  async function start(){
-  if(running)return;
+  if(starting.current)return;
+  starting.current=true;
   const id=++generation.current;let stream:MediaStream|undefined,detector:Detector|undefined,frame=0;
   const release=()=>{cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());if(detector){detector.close();detector=undefined;}if(video.current&&video.current.srcObject===stream)video.current.srcObject=null;};
   cleanup.current=release;setRunning(true);setStatus('加载识别模型…');counter.current=newCounter();setCount(0);setSeconds(0);lastSpoken.current=0;
@@ -48,7 +50,17 @@ export function PoseLab({onClose}:{onClose:()=>void}){
     frame=requestAnimationFrame(loop);
    };
    setStatus('识别运行中');frame=requestAnimationFrame(loop);
-  }catch(e){if(id!==generation.current)return;release();cleanup.current=()=>{};setRunning(false);setVisible(false);setStatus(e instanceof Error&&e.name==='NotAllowedError'?'摄像头权限未授权，请手动记录':'识别无法启动，请检查网络、浏览器与权限，或手动记录');}
+  }catch(e){if(id!==generation.current)return;release();starting.current=false;cleanup.current=()=>{};setRunning(false);setVisible(false);setStatus(e instanceof Error&&e.name==='NotAllowedError'?'摄像头权限未授权，请手动记录':'识别无法启动，请检查网络、浏览器与权限，或手动记录');}
  }
- return <section className="daily-panel pose-lab"><div className="daily-row"><h2>姿态识别实验</h2><button className="secondary" onClick={()=>{stop();onClose();}}>返回手动</button></div><p className="muted">尚未通过真人验证。首次使用需联网加载模型，画面在设备内处理，不录制或上传。计数仅供参考，不判断动作安全或自动调整重量。</p><label>测试动作<select value={rule} disabled={running} onChange={e=>{setRule(e.target.value as RuleName);setCount(0);setSeconds(0);}}>{Object.entries(poseRules).map(([id,r])=><option key={id} value={id}>{r.label}</option>)}</select></label><p>建议视角：{poseRules[rule].view}。确保相关关节入镜。</p><div className="pose-frame"><video ref={video} autoPlay playsInline muted/><canvas ref={canvas}/><div className="pose-overlay"><strong>{poseRules[rule].hold?seconds+' s':count}</strong><span>{running?(visible?'关键点可见（实验）':'等待可靠关键点'):'未在识别'}</span></div></div><p role="status">{status}</p><label className="check"><input type="checkbox" checked={voice} onChange={e=>setVoice(e.target.checked)}/>播报计数</label><div className="action-row"><button className="primary" disabled={running} onClick={()=>void start()}>开启摄像头</button><button className="secondary" disabled={!running} onClick={stop}>停止</button></div><p>停止后请自行核对次数，并填写当前训练组。</p></section>;
+ return <section className="daily-panel pose-lab"><div className="daily-row"><h2>摄像头计数 · 实验</h2><button type="button" className="secondary" onClick={()=>{stop();onClose();}}>返回手动</button></div>
+ <p><strong>{title} · 第 {setNumber} 组</strong></p>
+ <p className="muted">首次使用需联网加载姿态模型。画面在设备内处理，不录制或上传。此功能尚未通过真人验证，只辅助计数，不评估动作安全或纠正姿势。</p>
+ <p>建议视角：{poseRules[rule].view}。确保相关关节入镜。</p>
+ <div className="pose-frame"><video ref={video} autoPlay playsInline muted/><canvas ref={canvas}/><div className="pose-overlay"><strong>{poseRules[rule].hold?seconds+' 秒':count+' 次'}</strong><span>{running?(visible?'关键点可见':'等待可靠关键点'):'未在识别'}</span></div></div>
+ <p role="status">{status}</p>
+ {!poseRules[rule].hold&&<label className="check"><input type="checkbox" checked={voice} onChange={e=>setVoice(e.target.checked)}/>播报计数</label>}
+ <div className="action-row"><button type="button" className="primary" disabled={running} onClick={()=>void start()}>开启摄像头</button><button type="button" className="secondary" disabled={!running} onClick={stop}>停止</button>
+ {!poseRules[rule].hold&&<button type="button" className="secondary" disabled={running||count<1} onClick={()=>onUseCount(count)}>确认填入 {count} 次</button>}</div>
+ <p className="muted">{poseRules[rule].hold?'这里只显示计时，不填入次数。':'填入前请核对次数。填入只修改当前输入框，不会保存或完成本组。'}</p>
+ </section>;
 }

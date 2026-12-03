@@ -7,7 +7,7 @@ import { MuscleMap, muscleNames, type Muscle } from './MuscleMap';
 import { EquipmentCards, muscleLabel, newLine, PlanEditor, StepperHeader } from './PlanEditor';
 import { setEntries, WorkoutSession } from './WorkoutSession';
 import { cycles, profiles, saveCycle, exportBackup, type CyclePlan, type Profile } from './database';
-import { CyclePlanner, ProfileEditor, dateKey, taskFor, freshLines } from './CyclePlanner';
+import { CyclePlanner, ProfileEditor, dateKey, taskFor, freshLines, firstTrainingDate } from './CyclePlanner';
 import { suggest, applySuggestion, undoSuggestion, cycleSuggestions, type Suggestion } from './trainingDecision';
 import './style.css';
 import './v22.css';
@@ -16,8 +16,10 @@ import {TrainingCalendar,Icon} from './TrainingCalendar';
 import {ExerciseImage} from './ExerciseImage';
 import {unifyCatalog,normalizeExercise} from './exerciseMedia';
 import {exerciseCatalog,persistUnifiedCatalog} from './database';
-import { PoseLab } from './PoseLab';
 import { AutoPlanForm } from './AutoPlanForm';
+import { WorkoutCoach } from './WorkoutCoach';
+import { makeCoachContext } from './coachContext';
+import './coach.css';
 import { starterExercises, movementPattern, patternNames, recommendationPool, scoreExercise } from './autoPlan';
 import { regradeLegacyExercise } from './importWorkoutCool';
 
@@ -26,7 +28,6 @@ const tabs: Tab[] = ['训练', '计划', '动作库', '我的'];
 const targets: Record<string, string> = { all: '混合训练', muscles: '目标肌群训练', ...regions };
 const formatDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const videoSize = (builtInCatalog.reduce((total, item) => total + item.video.bytes, 0) / 1024 ** 2).toFixed(1);
-const viewQuestions = ['解释这份计划的安排', '总结这次训练进度'];
 const restLength = 60;
 const updateWorker = registerSW({
   onNeedRefresh() { window.dispatchEvent(new Event('app-update')); },
@@ -43,12 +44,10 @@ function App() {
   const [bundled,setBundled] = useState<Exercise[]>([]);
   const [catalogStatus,setCatalogStatus] = useState('正在加载动作目录…');
   const [libraryMuscles,setLibraryMuscles] = useState<Muscle[]>([]);
-  const [coachOpen,setCoachOpen] = useState(false);
-  const [poseOpen,setPoseOpen] = useState(false);
   const activeCycle=cyclePlans.find(p=>p.active);
-  const dailyTask=taskFor(activeCycle,day);
   
   const [sessions, setSessions] = useState<Session[]>([]);
+  const dailyTask=taskFor(activeCycle,day,sessions);
   const longSuggestions=activeCycle?cycleSuggestions(activeCycle,sessions):[];
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,10 +84,6 @@ function App() {
   const [offlineStatus, setOfflineStatus] = useState('');
   const [downloading, setDownloading] = useState(false);
   const [update, setUpdate] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiStatus, setAiStatus] = useState('');
-  const [aiAnswer, setAiAnswer] = useState<{ plan: Plan; text: string }>();
-  const [aiQuestion, setAiQuestion] = useState(viewQuestions[0]);
   const dialog = useRef<HTMLDialogElement>(null);
   const rest = Math.max(0, Math.ceil((restEnds - now) / 1000));
   const elapsed = Math.max(0, Math.floor((now - (plan?.startedAt ?? now)) / 1000));
@@ -98,12 +93,13 @@ function App() {
   const totalSets = plan?.lines.reduce((sum, line) => sum + line.sets, 0) ?? 0;
   const doneSets = plan?.lines.reduce((sum, line) => sum + line.completed, 0) ?? 0;
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const aiOutput = aiAnswer?.plan === plan ? aiAnswer?.text : undefined;
-  const nextLine = plan?.lines.find(line => setEntries(line).some(e=>!e.done&&!e.skipped));
   const catalog = useMemo<Exercise[]>(()=>unifyCatalog(builtInCatalog,starterExercises,imported.map(regradeLegacyExercise),bundled),[bundled,imported]);
   const coverage=useMemo(()=>catalog.filter(e=>e.reference).length,[catalog]);
   const levelCounts=useMemo(()=>Object.fromEntries(Object.keys(levels).map(level=>[level,catalog.filter(e=>e.level===level).length])),[catalog]);
   const exerciseBySlug = useMemo(() => new Map(catalog.map(item => [item.slug, item])), [catalog]);
+  const coachContext = makeCoachContext(plan ? targets[plan.target] ?? plan.target : dailyTask?.title ?? '训练安排',
+    plan ? 'training' : 'scheduled',plan?.lines ?? dailyTask?.lines ?? [],slug => exerciseBySlug.get(slug)?.title ?? '未加载的动作');
+  const coachBlocked = pain || Boolean(plan?.pain) || Boolean(profile?.restrictions.trim());
   const extraGear = useMemo(() => [...new Set(catalog.flatMap(item => item.equipment))].filter(id => !Object.hasOwn(equipment, id)), [catalog]);
   const availableGear = [...Object.keys(equipment), ...extraGear];
   const results = catalog.filter(item =>
@@ -175,7 +171,6 @@ function App() {
 
   function navigate(next: Tab) {
     setAutoOpen(false);
-    setPoseOpen(false);
     setBuilderOpen(false);
     setTab(next);
     setNotice('');
@@ -309,7 +304,7 @@ function App() {
     const prior=plan.lines.find(line=>line.slug===updated.slug);
     const deadline=updated.completed>(prior?.completed??0)?Date.now()+restLength*1000:restEnds;
     const painful=updated.entries?.some(e=>e.feedback==='pain')??false;
-    if(painful){setPain(true);setAiAnswer(undefined);}
+    if(painful)setPain(true);
     const next = { ...plan, pain:plan.pain||painful, restEnds:deadline, lines: plan.lines.map(line => line.slug === updated.slug ? updated : line) };
     await write(async () => {
       await plans.put(next);
@@ -321,7 +316,7 @@ function App() {
     if(busy)return;
     if(!plan){setPain(value);return;}
     if(!value && plan.lines.some(l=>l.entries?.some(e=>e.feedback==='pain'))){setNotice('本次已记录疼痛，请保存结束训练，不继续相关动作。');return;}
-    await write(async()=>{const next={...plan,pain:value};await plans.put(next);setPlan(next);setPain(value);setAiAnswer(undefined);});
+    await write(async()=>{const next={...plan,pain:value};await plans.put(next);setPlan(next);setPain(value);});
   }
   async function decide(s:Suggestion,accept:boolean) {
     if(!plan||busy||pain)return;
@@ -341,7 +336,7 @@ function App() {
   async function closePlan(keep: boolean) {
     if (!plan || busy) return;
     if (!keep && !window.confirm('清空本次训练？本次进度将被移除。')) return;
-    if(keep&&!pain&&nextLine&&!confirm('仍有未完成训练组，确定提前结束并保存实际记录？'))return;
+    if(keep&&!pain&&coachContext.totals.remaining>0&&!confirm('仍有未完成训练组，确定提前结束并保存实际记录？'))return;
     await write(async () => {
       if (keep) {
         await finishPlan(plan);
@@ -350,8 +345,7 @@ function App() {
         await plans.delete(plan.id);
       }
       setPlan(undefined);
-      setPoseOpen(false);
-      setRestEnds(0);
+        setRestEnds(0);
       setPain(false); if (keep) navigate('我的');
     });
   }
@@ -386,30 +380,6 @@ function App() {
       setOfflineStatus('离线保存失败。请检查浏览器存储空间后重试。');
     } finally {
       setDownloading(false);
-    }
-  }
-
-  async function askAI() {
-    if (!plan || pain || aiBusy) return;
-    if (!('gpu' in navigator)) {
-      setAiStatus('当前浏览器未提供 WebGPU。下面的本地计划解读仍可用。');
-      return;
-    }
-    setAiBusy(true);
-    setAiAnswer(undefined);
-    setAiStatus('正在启动模型…');
-    try {
-      const { explain } = await import('./coach');
-      const summary = plan.lines.map(line => `${exerciseBySlug.get(line.slug)?.title} ${line.completed}/${line.sets} 组，每组 ${line.reps}`).join('；');
-      const answer = await explain(summary, aiQuestion, progress => {
-        setAiStatus(progress.progress < 1 ? `正在加载模型 ${Math.floor(progress.progress * 100)}%` : '正在解读计划…');
-      });
-      setAiAnswer({ plan, text: answer });
-      setAiStatus('');
-    } catch {
-      setAiStatus('模型暂时无法运行。请检查网络、浏览器的 WebGPU 支持和可用内存。');
-    } finally {
-      setAiBusy(false);
     }
   }
 
@@ -451,17 +421,16 @@ function App() {
                   <button className="secondary" onClick={() => navigate('动作库')} disabled={pain}>添加动作</button>
                 </div>
                 {rest>0&&<section className="rest-panel"><p>组间休息</p><strong>{String(Math.floor(rest/60)).padStart(2,'0')}:{String(rest%60).padStart(2,'0')}</strong><div className="action-row"><button className="secondary" onClick={()=>void setRest(Math.max(0,rest-15))}>−15 秒</button><button className="secondary" onClick={()=>void setRest(rest+15)}>+15 秒</button></div></section>}
-                {recommendations.length>0&&<section className="daily-panel"><h2>训练调整建议</h2>{recommendations.map(s=><div className="suggestion" key={s.slug+':'+s.setIndex}><strong>{exerciseBySlug.get(s.slug)?.title??s.slug} · 第{s.setIndex+1}组</strong><p>目标次数 {s.before} → {s.after}</p><small>{s.reason}</small><div className="action-row"><button className="primary" disabled={busy} onClick={()=>void decide(s,true)}>接受</button><button className="secondary" disabled={busy} onClick={()=>void decide(s,false)}>保留原计划</button></div></div>)}</section>}
+                <WorkoutCoach context={coachContext} blocked={coachBlocked} adjustments={recommendations.length}/>
+                {recommendations.length>0&&<section className="daily-panel" id="training-adjustments"><h2>训练调整建议</h2>{recommendations.map(s=><div className="suggestion" key={s.slug+':'+s.setIndex}><strong>{exerciseBySlug.get(s.slug)?.title??s.slug} · 第{s.setIndex+1}组</strong><p>目标次数 {s.before} → {s.after}</p><small>{s.reason}</small><div className="action-row"><button className="primary" disabled={busy} onClick={()=>void decide(s,true)}>接受</button><button className="secondary" disabled={busy} onClick={()=>void decide(s,false)}>保留原计划</button></div></div>)}</section>}
                 {plan.adjustments?.filter(a=>a.status==='accepted').map(a=><div className="daily-row" key={a.id}><small>第{a.setIndex+1}组：{a.before} → {a.after}</small><button className="secondary" disabled={busy||pain||Boolean(plan.lines.find(l=>l.slug===a.slug)?.entries?.[a.setIndex]?.done)} onClick={()=>void undo(a.id)}>撤销调整</button></div>)}
-                {!pain&&<button className="secondary wide" disabled={busy} onClick={()=>setPoseOpen(v=>!v)}>{poseOpen?'关闭识别实验':'实时识别 · 实验'}</button>}
-                {poseOpen&&!pain&&<PoseLab onClose={()=>setPoseOpen(false)}/>}
-                <WorkoutSession key={plan.id} plan={plan} history={sessions} exerciseBySlug={exerciseBySlug} locked={pain || busy} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
+                <WorkoutSession key={plan.id} plan={plan} history={sessions} exerciseBySlug={exerciseBySlug} locked={pain || busy} cameraBlocked={coachBlocked} onUpdate={line => void updateLine(line)} onDetail={setDetail} />
                 <div className="builder-actions">
                   <button className="secondary" onClick={() => void setRest(rest?0:restLength)}>{rest ? `跳过休息 ${rest} 秒` : '休息 60 秒'}</button>
                   <button className="primary start-button" onClick={() => void closePlan(true)} disabled={!doneSets || busy}>完成训练</button>
                 </div>
               </section>
-            ) : !builderOpen ? <TrainingCalendar day={day} onDay={setDay} cycle={activeCycle} sessions={sessions} bySlug={exerciseBySlug} blocked={!ready||busy||pain} onStart={()=>void generate(undefined,true)} onAuto={()=>setAutoOpen(true)} onFree={()=>{setBuilderOpen(true);setStep(0);}} onPlan={()=>navigate('计划')} onLibrary={()=>navigate('动作库')} onDetail={setDetail}/> : (
+            ) : !builderOpen ? <><TrainingCalendar day={day} onDay={setDay} cycle={activeCycle} sessions={sessions} bySlug={exerciseBySlug} blocked={!ready||busy||pain} onStart={()=>void generate(undefined,true)} onAuto={()=>setAutoOpen(true)} onFree={()=>{setBuilderOpen(true);setStep(0);}} onPlan={()=>navigate('计划')} onLibrary={()=>navigate('动作库')} onDetail={setDetail}/>{activeCycle&&<WorkoutCoach context={coachContext} blocked={coachBlocked}/>}</> : (
               <section className="builder"><button className="secondary" onClick={()=>setBuilderOpen(false)}>返回日历</button>
                 <StepperHeader step={step} onStep={goToStep} />
                 {step === 0 && <div className="builder-body">
@@ -517,7 +486,7 @@ function App() {
         )}
 
         {tab === '计划' && !autoOpen && <button className="primary wide" disabled={!ready||busy||pain} onClick={()=>setAutoOpen(true)}>自动生成训练计划</button>}
-        {(tab==='训练'||tab==='计划')&&autoOpen&&<AutoPlanForm profile={profile} catalog={catalog} history={sessions} locked={!ready||busy||pain} onClose={()=>setAutoOpen(false)} onSave={async(p,person)=>{const ok=await saveCyclePlan(p,person);if(ok){setDay(p.startDate);navigate('训练');}return ok;}}/>}
+        {(tab==='训练'||tab==='计划')&&autoOpen&&<AutoPlanForm profile={profile} catalog={catalog} history={sessions} locked={!ready||busy||pain} onClose={()=>setAutoOpen(false)} onSave={async(p,person)=>{const ok=await saveCyclePlan(p,person);if(ok){setDay(firstTrainingDate(p) ?? p.startDate);navigate('训练');}return ok;}}/>}
         {tab === '计划' && !autoOpen && <CyclePlanner onDetail={setDetail} items={cyclePlans} catalog={catalog} bySlug={exerciseBySlug} favorites={favoriteSlugs} save={saveCyclePlan} locked={!ready||busy} seed={sessions[0]?.lines}/>}
         {tab === '动作库' && (
           <>
@@ -556,37 +525,12 @@ function App() {
           </>
         )}
 
-        {tab === '我的' && coachOpen && (
-          <>
-            <h1>个人教练</h1>
-            <p className="lead">查看这次练什么、还剩多少组。</p>
-            <label className="pain-toggle"><input type="checkbox" checked={pain} onChange={event => void markPain(event.target.checked)} />我现在有疼痛或不适</label>
-            <section className="sheet">
-              <div className="sheet-header"><h2>计划解读</h2></div>
-              <div className="form-body">
-                {pain ? <p>身体不适时已暂停训练建议。</p> : plan ? <p>{plan.lines.length} 个动作，共 {totalSets} 组。已完成 {doneSets} 组，还剩 {totalSets - doneSets} 组。{nextLine ? `下一个待完成动作是${exerciseBySlug.get(nextLine.slug)?.title}。` : '本次计划已完成。'}</p> : <p>先在训练页生成计划或添加动作。</p>}
-              </div>
-            </section>
-            <section className="sheet coach">
-              <div className="sheet-header"><div><h2>浏览器 AI 教练</h2><p>首次运行需联网下载模型并支持 WebGPU。训练计划在当前设备处理。</p></div></div>
-              <div className="form-body">
-                <label>选择问题<select value={aiQuestion} onChange={event => { setAiQuestion(event.target.value); setAiAnswer(undefined); setAiStatus(''); }} disabled={aiBusy}>
-                  {viewQuestions.map(question => <option key={question}>{question}</option>)}
-                </select></label>
-                {!pain && aiStatus && <p role="status">{aiStatus}</p>}
-                {aiOutput && !pain && <p className="ai-output" role="status">{aiOutput}</p>}
-              </div>
-              <div className="sheet-footer"><button className="primary" disabled={!plan || pain || aiBusy} onClick={() => void askAI()}>{aiBusy ? '正在处理…' : '让 AI 解读'}</button></div>
-            </section>
-          </>
-        )}
-
         {tab === '我的' && (
           <>
             <h1>我的</h1>
             {plan&&<div className="action-row"><button className="primary" onClick={()=>navigate('训练')}>继续训练</button><button className="secondary" onClick={()=>void closePlan(false)}>放弃会话</button></div>}
             <ProfileEditor key={profile?.id??'empty'} value={profile} save={saveProfile}/>
-            <div className="action-row"><button className="secondary" onClick={()=>void backup()}>导出备份</button><button className="secondary" onClick={()=>setCoachOpen(v=>!v)}>{coachOpen?'收起 AI 解读':'AI 解读'}</button></div>
+            <div className="action-row"><button className="secondary" onClick={()=>void backup()}>导出备份</button></div>
             {activeCycle&&longSuggestions.length>0&&<section className="daily-panel"><h2>长期调整建议</h2>{longSuggestions.map(s=><div className="suggestion" key={s.weekday+':'+s.slug}><strong>{exerciseBySlug.get(s.slug)?.title??s.slug}：{s.before} → {s.after} 次</strong><p>{s.reason}</p><button className="secondary" disabled={busy||Boolean(plan)||pain} onClick={()=>{if(confirm('确认仅修改未来训练计划？'))void saveCyclePlan({...activeCycle,days:activeCycle.days.map(d=>d.weekday!==s.weekday?d:{...d,lines:d.lines.map(l=>l.slug!==s.slug?l:{...l,reps:s.after+' 次',entries:Array.from({length:l.sets},(_,i)=>({...l.entries?.[i],done:false,targetReps:s.after}))})})});}}>接受并保存新版本</button></div>)}</section>}
             <h2>训练记录</h2>
             <p className="lead">完成的训练保存在这台设备。</p>

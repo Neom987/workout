@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateStarterPlan,starterExercises,movementPattern} from '../src/autoPlan.ts';
+import {firstTrainingDate,taskFor,cycleWeek} from '../src/planSchedule.ts';
+const profile={id:'local',goal:'增肌',experience:'有训练经验',gear:'bodyweight,dumbbell,bands',restrictions:'',frequency:3,minutes:45};
+const plan=()=>({...generateStarterPlan(profile,starterExercises,'2026-12-03','new',[],{weekdays:[1,3,5]}),version:1});
+test('fixed days are validated and an off-day start selects the first scheduled date',()=>{
+ const p=plan();
+ assert.deepEqual(p.days.filter(d=>d.lines.length).map(d=>d.weekday),[1,3,5]);
+ assert.equal(taskFor(p,'2026-12-03'),undefined);
+ assert.equal(firstTrainingDate(p),'2026-12-04');
+ assert.equal(cycleWeek(p,'2026-12-24'),3);
+ assert.equal(taskFor(p,'2027-01-01'),undefined);
+ for(const weekdays of [[1,1,3],[1,3],[1,3,7]]) assert.throws(()=>generateStarterPlan(profile,starterExercises,'2026-12-03','bad',[],{weekdays}),/不同的训练日/);
+ assert.throws(()=>generateStarterPlan(profile,starterExercises,'2026-02-30','bad'),/有效日期/);
+});
+test('short plans respect their budget and expose missing pull coverage',()=>{
+ const p=generateStarterPlan({...profile,gear:'bodyweight',experience:'初学',minutes:15},starterExercises,'2026-12-03','short');
+ assert.ok(p.days.filter(d=>d.lines.length).every(d=>d.lines.length<=2));
+ assert.match(p.recommendationNotes.join(' '),/拉类动作/);
+ const upper=generateStarterPlan({...profile,minutes:15},starterExercises,'2026-12-03','short',[],{focus:'upper'});
+ const by=new Map(starterExercises.map(e=>[e.slug,e]));
+ assert.equal(movementPattern(by.get(taskFor(upper,'2026-12-03').lines[0].slug)),'horizontalPush');
+});
+const log=(p,key)=>({id:key,cycleId:p.id,cycleVersion:p.version,dayKey:key,finishedAt:1,lines:taskFor(p,key).lines.map(l=>({...l,entries:l.entries.map(e=>({...e,done:true,reps:e.targetReps,feedback:'easy'}))}))});
+test('four-week cycle reduces sets and only nudges targets when both weeks earned it',()=>{
+ const p=plan(),days=['2026-12-04','2026-12-11','2026-12-18','2026-12-25'];
+ const a=days.map(d=>taskFor(p,d).lines[0]);
+ assert.deepEqual(a.map(l=>l.sets),[2,3,3,1]);
+ assert.deepEqual(a.map(l=>l.entries[0].targetReps),[10,10,10,10]);
+ const earned=days.slice(0,2).map(d=>log(p,d));
+ const at=(history)=>taskFor(p,days[2],history).lines[0].entries[0].targetReps;
+ assert.equal(at(earned),11);
+ assert.equal(at(earned.slice(0,1)),10);
+ assert.equal(at([...earned,{...earned[0],dayKey:'2026-12-09',pain:true}]),10);
+ assert.equal(at([{...earned[0],cycleVersion:0},earned[1]]),10);
+ assert.equal(at([earned[0],{...earned[1],lines:earned[1].lines.map(l=>({...l,entries:l.entries.map(e=>({...e,feedback:'hard'}))}))}]),10);
+ const legacy={...p,progression:undefined};
+ assert.deepEqual(days.map(d=>taskFor(legacy,d).lines[0].sets),[3,3,3,3]);
+});
