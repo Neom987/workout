@@ -29,7 +29,7 @@ export function AutoPlanForm({profile,catalog,history,onSave,onClose,locked}:{pr
   <div className="daily-row"><h1>{preview?'预览训练计划':'自动生成训练计划'}</h1><button className="secondary" onClick={onClose}>关闭</button></div>
   {preview?<><h2>{preview.name}</h2>
    <p>{focusNames[focus]} · 每次最多约 {form.minutes} 分钟 · {fixed.length?'按你选的日期':'均匀安排训练日'}</p>
-   <div className="week-strip" role="group" aria-label="查看计划周次">
+   <div className="week-strip onboarding-weeks" role="group" aria-label="查看计划周次">
     {weekPhases.map((phase,i)=><button type="button" key={phase} aria-pressed={week===i} onClick={()=>setWeek(i)}>第 {i+1} 周<small>{phase}</small></button>)}
    </div>
    <p className="muted">{['用保守组数熟悉动作。','按基础组数建立节奏。','这里只展示基础安排。力量或增肌计划中，只有前两周有达标且轻松的记录时，个别动作才会每组加 1 次。','保留主要动作，减少组数。'][week]}</p>
@@ -40,7 +40,7 @@ export function AutoPlanForm({profile,catalog,history,onSave,onClose,locked}:{pr
     {day?.lines.map(l=>{
      const choices=l.alternatives?.filter(a=>bySlug.has(a)&&!day.lines.some(other=>other.slug===a)&&movementPattern(bySlug.get(a)!)===movementPattern(bySlug.get(l.slug)!));
      return <div className="daily-row" key={l.slug}><span>{bySlug.get(l.slug)?.title??l.slug}</span><small>{l.sets} 组 × {l.reps}</small>{l.recommendationReason&&<p className="plan-reason">{l.recommendationReason}</p>}
-      {choices?.length ? <label>替换 {bySlug.get(l.slug)?.title??l.slug}<select value="" onChange={e=>swap(weekday,l.slug,e.target.value)}><option value="">保留当前动作</option>{choices.map(a=><option value={a} key={a}>{bySlug.get(a)?.title}</option>)}</select></label> : null}
+      {choices?.length ? <details className="plan-swap"><summary>替换动作</summary><label>替换 {bySlug.get(l.slug)?.title??l.slug}<select value="" onChange={e=>swap(weekday,l.slug,e.target.value)}><option value="">保留当前动作</option>{choices.map(a=><option value={a} key={a}>{bySlug.get(a)?.title}</option>)}</select></label></details> : null}
      </div>;
     })}</div>;
    })}
